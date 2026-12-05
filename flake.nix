@@ -16,34 +16,34 @@
       mkRustfmt = pkgs: pkgs.rustfmt.override { asNightly = true; };
     in
     {
-      packages = forEachSystem (pkgs: {
-        anki-bridge = pkgs.callPackage ./nix/package.nix { };
-      });
+      packages = forEachSystem (
+        pkgs:
+        let
+          anki-bridge = pkgs.callPackage ./nix/package.nix { };
+        in
+        {
+          inherit anki-bridge;
+          default = anki-bridge;
+        }
+      );
 
       nixosModules.default = import ./nix/module.nix self;
 
       devShells = forEachSystem (pkgs: {
         default = pkgs.mkShell {
+          inputsFrom = [ self.packages.${pkgs.stdenv.hostPlatform.system}.anki-bridge ];
           packages = with pkgs; [
-            rustc
-            cargo
             cargo-edit
             cargo-sort
             clippy
             rust-analyzer
             (mkRustfmt pkgs)
-            protobuf
-            pkg-config
+            mold
             git
             curl
-            openssl
           ];
-          PROTOC_BINARY = "${pkgs.protobuf}/bin/protoc";
+          RUSTFLAGS = "-C link-arg=-fuse-ld=mold";
         };
-      });
-
-      checks = forEachSystem (pkgs: {
-        anki-bridge = self.packages.${pkgs.stdenv.hostPlatform.system}.anki-bridge;
       });
 
       formatter = forEachSystem (

@@ -14,11 +14,7 @@ in
   options.services.anki-bridge = {
     enable = lib.mkEnableOption "anki-bridge";
 
-    package =
-      let
-        inherit (pkgs.stdenv.hostPlatform) system;
-      in
-      lib.mkPackageOption self.packages.${system} "anki-bridge" { };
+    package = lib.mkPackageOption self.packages.${pkgs.stdenv.hostPlatform.system} "anki-bridge" { };
 
     settings = lib.mkOption {
       type = format.type;

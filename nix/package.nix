@@ -3,6 +3,8 @@
   rustPlatform,
   protobuf,
   pkg-config,
+  zstd,
+  sqlite,
   fetchgit,
 }:
 let
@@ -10,7 +12,7 @@ let
   upstream = fetchgit {
     url = manifest.workspace.dependencies.anki.git;
     inherit (manifest.workspace.dependencies.anki) tag;
-    hash = "sha256-WkN7HJGunC4h1V0ZpRuGC4pE9Q1QoMehCAIWxh/VVvg=";
+    hash = "sha256-N55F8dDDRrCmA8GYP2QtfNs6QQrKhY7D2+yJO+4pqss=";
     fetchSubmodules = true;
   };
 in
@@ -44,6 +46,10 @@ rustPlatform.buildRustPackage {
   nativeBuildInputs = [
     protobuf
     pkg-config
+  ];
+  buildInputs = [
+    zstd
+    sqlite
   ];
   PROTOC_BINARY = "${protobuf}/bin/protoc";
 
