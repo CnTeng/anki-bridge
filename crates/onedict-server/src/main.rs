@@ -96,7 +96,7 @@ impl BoundListener {
             }
             #[cfg(unix)]
             Self::Unix(listener, path, _) => {
-                let res = axum::serve(listener, app)
+                let res = axum::serve(listener, unix_connect_info(app))
                     .with_graceful_shutdown(shutdown_signal())
                     .await;
                 if let Some(path) = path {
@@ -129,6 +129,34 @@ async fn main() -> anyhow::Result<()> {
     drop(server);
     eprintln!("Service stopped; collection closed.");
     Ok(())
+}
+
+#[cfg(unix)]
+fn unix_connect_info(app: axum::Router) -> axum::Router {
+    use std::net::{IpAddr, Ipv4Addr};
+
+    use axum::extract::{ConnectInfo, Request};
+    use axum::middleware::{self, Next};
+
+    app.layer(middleware::from_fn(
+        |mut req: Request, next: Next| async move {
+            let ip = req
+                .headers()
+                .get("x-real-ip")
+                .and_then(|v| v.to_str().ok())
+                .or_else(|| {
+                    req.headers()
+                        .get("x-forwarded-for")
+                        .and_then(|v| v.to_str().ok())
+                        .and_then(|s| s.split(',').next())
+                })
+                .and_then(|s| s.trim().parse::<IpAddr>().ok())
+                .unwrap_or(IpAddr::V4(Ipv4Addr::LOCALHOST));
+            req.extensions_mut()
+                .insert(ConnectInfo(SocketAddr::new(ip, 0)));
+            next.run(req).await
+        },
+    ))
 }
 
 async fn shutdown_signal() {
