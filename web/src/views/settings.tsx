@@ -12,6 +12,16 @@ const DEFAULT_SETTINGS = {
   connectUrl: "http://127.0.0.1:8765",
 };
 
+const RESPONSE_LANGUAGES = [
+  { value: "Chinese", label: "中文" },
+  { value: "English", label: "English" },
+  { value: "Japanese", label: "日本語" },
+  { value: "Korean", label: "한국어" },
+  { value: "French", label: "Français" },
+  { value: "German", label: "German" },
+  { value: "Spanish", label: "Español" },
+];
+
 export function SettingsTab({
   overview,
   onError,
@@ -175,13 +185,21 @@ export function SettingsTab({
                 <span class="text-muted-foreground block text-xs font-medium">
                   Response Language
                 </span>
-                <input
-                  type="text"
+                <select
                   value={responseLanguage}
-                  onInput={(e) => setResponseLanguage(e.currentTarget.value)}
-                  placeholder="Chinese"
+                  onChange={(e) => setResponseLanguage(e.currentTarget.value)}
                   class={inputClass}
-                />
+                >
+                  {responseLanguage &&
+                    !RESPONSE_LANGUAGES.some((item) => item.value === responseLanguage) && (
+                      <option value={responseLanguage}>{responseLanguage}</option>
+                    )}
+                  {RESPONSE_LANGUAGES.map((item) => (
+                    <option key={item.value} value={item.value}>
+                      {item.label}
+                    </option>
+                  ))}
+                </select>
               </label>
             </div>
           </div>

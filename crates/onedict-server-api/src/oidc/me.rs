@@ -75,6 +75,24 @@ pub(super) async fn create_deck(
     Ok((StatusCode::CREATED, PRIVATE_HEADERS, Json(created)))
 }
 
+pub(super) async fn delete_deck(
+    State(login): State<LoginState>,
+    jar: CookieJar,
+    ApiPath(id): ApiPath<i64>,
+) -> Result<impl IntoResponse, ApiError> {
+    let user = require_session(&login, &jar).await?;
+    let email: Arc<str> = user.email.into();
+    login
+        .server
+        .run_user(email, move |server, account| {
+            server
+                .write_user_collection(account, |col| Engine::from_collection(col).delete_deck(id))
+        })
+        .await
+        .map_err(ApiError::from)?;
+    Ok((StatusCode::NO_CONTENT, PRIVATE_HEADERS))
+}
+
 pub(super) async fn rotate_sync_key(
     State(login): State<LoginState>,
     jar: CookieJar,

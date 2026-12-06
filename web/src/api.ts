@@ -100,6 +100,10 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ name }),
     }),
+  deleteDeck: (id: number) =>
+    request<void>(`/v1/me/decks/${id}`, {
+      method: "DELETE",
+    }),
   rotateSyncKey: () => request<{ sync_key: string }>("/v1/me/sync-key/rotate", { method: "POST" }),
   listTokens: () => request<{ tokens: ApiTokenInfo[] }>("/v1/me/tokens"),
   createToken: (name: string) =>

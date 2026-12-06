@@ -1,7 +1,7 @@
-import { Plus } from "lucide-preact";
+import { Plus, Trash2 } from "lucide-preact";
 import { useState } from "preact/hooks";
-import { type DeckOverview, api } from "../api";
-import { inputClass, primaryBtnClass } from "./ui";
+import { type DeckOverview, type DeckSummary, api } from "../api";
+import { destructiveBtnClass, inputClass, primaryBtnClass } from "./ui";
 
 export function DecksTab({
   overview,
@@ -31,6 +31,21 @@ export function DecksTab({
       onError(err instanceof Error ? err.message : "Failed to create deck");
     } finally {
       setCreating(false);
+    }
+  };
+
+  const onDeleteDeck = async (deck: DeckSummary) => {
+    const msg =
+      deck.card_count > 0
+        ? `Delete deck "${deck.name}" and its ${deck.card_count} cards?`
+        : `Delete deck "${deck.name}"?`;
+    if (!window.confirm(msg)) return;
+    onError(null);
+    try {
+      await api.deleteDeck(deck.id);
+      await onReload();
+    } catch (err) {
+      onError(err instanceof Error ? err.message : "Failed to delete deck");
     }
   };
 
@@ -88,9 +103,21 @@ export function DecksTab({
               class="hover:bg-surface-low flex items-center justify-between gap-4 px-4 py-3 transition-colors"
             >
               <span class="text-foreground truncate text-sm font-medium">{deck.name}</span>
-              <span class="bg-secondary text-muted-foreground shrink-0 rounded-full px-2.5 py-0.5 text-xs">
-                {deck.card_count} cards
-              </span>
+              <div class="flex shrink-0 items-center gap-2">
+                <span class="bg-secondary text-muted-foreground rounded-full px-2.5 py-0.5 text-xs">
+                  {deck.card_count} cards
+                </span>
+                {deck.id !== 1 && (
+                  <button
+                    type="button"
+                    onClick={() => void onDeleteDeck(deck)}
+                    class={destructiveBtnClass}
+                  >
+                    <Trash2 class="size-3.5" />
+                    <span>Delete</span>
+                  </button>
+                )}
+              </div>
             </li>
           ))}
         </ul>

@@ -1,7 +1,7 @@
 use axum::body::Bytes;
 use axum::extract::DefaultBodyLimit;
 use axum::http::StatusCode;
-use axum::routing::{get, post};
+use axum::routing::{delete, get, post};
 use axum::{Extension, Json, Router};
 use onedict_server_core::{
     ApiError, CreateNoteRequest, NoteResponse, NotetypeSchema11, UpdateNoteRequest,
@@ -15,6 +15,7 @@ use crate::{ApiJson, ApiPath as Path, ApiQuery as Query};
 pub(crate) fn router() -> Router {
     Router::new()
         .route("/v1/decks", get(decks).post(create_deck))
+        .route("/v1/decks/{id}", delete(delete_deck))
         .route("/v1/notetypes", get(notetypes).post(create_notetype))
         .route(
             "/v1/notetypes/{id}",
@@ -96,6 +97,14 @@ async fn create_deck(
                 .await?,
         ),
     ))
+}
+
+async fn delete_deck(
+    Extension(core): Extension<SharedHandle>,
+    Path(id): Path<i64>,
+) -> Result<StatusCode, ApiError> {
+    core.write(move |engine| engine.delete_deck(id)).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Deserialize)]

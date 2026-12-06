@@ -6,8 +6,8 @@ use anki::error::OrNotFound;
 use anki::notes::{Note as AnkiNote, NoteId};
 pub use anki::notetype::NotetypeSchema11;
 use anki::notetype::{Notetype, NotetypeId};
-use anki::services::CardsService;
-use anki_proto::{cards, notes};
+use anki::services::{CardsService, DecksService};
+use anki_proto::{cards, decks, notes};
 use axum::http::StatusCode;
 use serde::ser::SerializeStruct;
 use serde::{Deserialize, Serialize, Serializer};
@@ -190,6 +190,17 @@ impl<'a> Engine<'a> {
         deck.name = NativeDeckName::from_human_name(name);
         self.with_collection(|col| col.add_deck(&mut deck))?;
         Ok(json!({"id": deck.id.0}))
+    }
+
+    pub fn delete_deck(&mut self, id: i64) -> Result<(), ApiError> {
+        if id == 1 {
+            return Err(ApiError::invalid("The default deck cannot be deleted"));
+        }
+        let _ = self.with_collection(|col| {
+            col.get_deck(DeckId(id))?.or_not_found(id)?;
+            DecksService::remove_decks(col, decks::DeckIds { dids: vec![id] })
+        })?;
+        Ok(())
     }
 
     fn get_note(&mut self, id: i64) -> Result<AnkiNote, ApiError> {
