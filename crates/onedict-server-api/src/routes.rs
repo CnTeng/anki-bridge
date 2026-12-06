@@ -1,11 +1,11 @@
-use onedict_server_core::{
-    ApiError, CreateNoteRequest, NoteResponse, NotetypeSchema11, UpdateNoteRequest,
-};
 use axum::body::Bytes;
 use axum::extract::DefaultBodyLimit;
 use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
+use onedict_server_core::{
+    ApiError, CreateNoteRequest, NoteResponse, NotetypeSchema11, UpdateNoteRequest,
+};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -26,6 +26,7 @@ pub(crate) fn router() -> Router {
             get(note).patch(update_note).delete(delete_note),
         )
         .route("/v1/cards/{id}", get(card))
+        .route("/v1/memory", get(memory))
         .route("/v1/media", post(add_media))
         .route("/v1/media/check", get(check_media))
         .route("/v1/media/files/{filename}", get(read_media))
@@ -159,6 +160,20 @@ async fn card(
     Path(id): Path<i64>,
 ) -> Result<Json<Value>, ApiError> {
     core.read(move |engine| engine.card(id)).await.map(Json)
+}
+
+#[derive(Deserialize)]
+struct MemoryQuery {
+    #[serde(default)]
+    word: String,
+}
+async fn memory(
+    Extension(core): Extension<SharedHandle>,
+    Query(query): Query<MemoryQuery>,
+) -> Result<Json<Value>, ApiError> {
+    core.read(move |engine| engine.word_memory(query.word))
+        .await
+        .map(Json)
 }
 
 #[derive(Deserialize)]

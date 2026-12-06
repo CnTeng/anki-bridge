@@ -215,3 +215,102 @@ async fn accounts_are_isolated() {
     other.shutdown();
     srv.shutdown().await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn word_memory_lookup_and_context_append() {
+    let srv = TestServer::start(&["test@example.com"]).await;
+    let api = &srv.api;
+
+    // Missing word returns found: false.
+    let miss = api.get("/v1/memory?word=ubiquitous").await;
+    assert_eq!(miss["found"], false);
+
+    // Create a notetype with `word` and `context` fields (matching OneDict Word
+    // model).
+    let basic = basic_notetype(&api.get("/v1/notetypes").await);
+    let mut draft = api.get(&format!("/v1/notetypes/{basic}")).await;
+    draft["name"] = json!("OneDict Word");
+    draft["flds"][0]["name"] = json!("word");
+    draft["flds"][1]["name"] = json!("context");
+    draft["tmpls"][0]["qfmt"] = json!("{{word}}");
+    draft["tmpls"][0]["afmt"] = json!("{{FrontSide}}<hr>{{context}}");
+    let model = api
+        .send(Method::POST, "/v1/notetypes", &draft, StatusCode::CREATED)
+        .await;
+    let model_id = model["id"].as_i64().unwrap();
+
+    let note = api
+        .send(
+            Method::POST,
+            "/v1/notes",
+            &json!({
+                "notetype_id": model_id,
+                "deck_id": 1,
+                "fields": {"word": "Ubiquitous", "context": "Initial sentence."}
+            }),
+            StatusCode::CREATED,
+        )
+        .await;
+    let note_id = note["id"].as_i64().unwrap();
+
+    // Case-insensitive lookup returns all matching notes with meaning preview and
+    // existing context.
+    let hit = api.get("/v1/memory?word=ubiquitous").await;
+    assert_eq!(hit["found"], true);
+    assert_eq!(hit["notes"].as_array().unwrap().len(), 1);
+    let first = &hit["notes"][0];
+    assert_eq!(first["note_id"], note_id);
+    assert_eq!(first["state"], "new");
+    assert_eq!(first["interval_days"], 0);
+    assert_eq!(first["reps"], 0);
+    assert_eq!(first["lapses"], 0);
+    assert_eq!(first["has_context_field"], true);
+    assert_eq!(first["context"], "Initial sentence.");
+
+    // Adding a second note for another sense of the same word returns both notes.
+    let second_note = api
+        .send(
+            Method::POST,
+            "/v1/notes",
+            &json!({
+                "notetype_id": model_id,
+                "deck_id": 1,
+                "fields": {"word": "ubiquitous", "context": "Second sense."},
+                "allow_duplicate": true
+            }),
+            StatusCode::CREATED,
+        )
+        .await;
+    let second_id = second_note["id"].as_i64().unwrap();
+    let multi = api.get("/v1/memory?word=ubiquitous").await;
+    assert_eq!(multi["notes"].as_array().unwrap().len(), 2);
+
+    // Append context to the first note via PATCH /v1/notes/{id}.
+    api.send(
+        Method::PATCH,
+        &format!("/v1/notes/{note_id}"),
+        &json!({"fields": {"context": "Initial sentence.\n\nAppended sentence."}}),
+        StatusCode::OK,
+    )
+    .await;
+    let updated = api.get("/v1/memory?word=ubiquitous").await;
+    let updated_first = updated["notes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["note_id"] == note_id)
+        .unwrap();
+    let updated_second = updated["notes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["note_id"] == second_id)
+        .unwrap();
+    assert_eq!(
+        updated_first["context"],
+        "Initial sentence.\n\nAppended sentence."
+    );
+    assert_eq!(updated_second["context"], "Second sense.");
+
+    srv.shutdown().await;
+}

@@ -149,14 +149,12 @@ impl<'a> Engine<'a> {
             let db = self.collection.storage.db();
             let mut stmt = db
                 .prepare("SELECT did, COUNT(*) FROM cards GROUP BY did")
-                .map_err(|err| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "anki_error", err.to_string()))?;
+                .map_err(db_err)?;
             let rows = stmt
                 .query_map([], |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)))
-                .map_err(|err| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "anki_error", err.to_string()))?;
+                .map_err(db_err)?;
             for row in rows {
-                let (did, count) = row.map_err(|err| {
-                    ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "anki_error", err.to_string())
-                })?;
+                let (did, count) = row.map_err(db_err)?;
                 counts.insert(did, count);
             }
         }
@@ -165,7 +163,7 @@ impl<'a> Engine<'a> {
             .storage
             .db()
             .query_row("SELECT COUNT(*) FROM notes", [], |row| row.get(0))
-            .map_err(|err| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "anki_error", err.to_string()))?;
+            .map_err(db_err)?;
         let total_cards: i64 = counts.values().sum();
         let list: Vec<_> = decks
             .into_iter()
@@ -304,6 +302,127 @@ impl<'a> Engine<'a> {
         Ok(
             json!({"id":card.id,"note_id":card.note_id,"deck_id":card.deck_id,"template_index":card.template_idx,"queue":card.queue,"due":card.due,"interval":card.interval,"reps":card.reps,"lapses":card.lapses}),
         )
+    }
+
+    pub fn word_memory(&mut self, word: String) -> Result<Value, ApiError> {
+        let trimmed = word.trim();
+        if trimmed.is_empty() {
+            return Ok(json!({ "found": false, "notes": [] }));
+        }
+        let rows: Vec<(i64, i64, i64, i64, i64, i64)> = {
+            let db = self.collection.storage.db();
+            let mut stmt = db
+                .prepare(
+                    "SELECT n.id, c.type, c.queue, c.ivl, c.reps, c.lapses
+                     FROM notes n
+                     JOIN cards c ON c.nid = n.id
+                     WHERE lower(trim(n.sfld)) = lower(?1)
+                     ORDER BY c.reps DESC, c.ivl DESC, c.id ASC
+                     LIMIT 32",
+                )
+                .map_err(db_err)?;
+            let mapped = stmt
+                .query_map([trimmed], |r| {
+                    Ok((
+                        r.get::<_, i64>(0)?,
+                        r.get::<_, i64>(1)?,
+                        r.get::<_, i64>(2)?,
+                        r.get::<_, i64>(3)?,
+                        r.get::<_, i64>(4)?,
+                        r.get::<_, i64>(5)?,
+                    ))
+                })
+                .map_err(db_err)?;
+            let mut seen = std::collections::HashSet::new();
+            let mut out = Vec::new();
+            for row in mapped {
+                let item = row.map_err(db_err)?;
+                if seen.insert(item.0) {
+                    out.push(item);
+                    if out.len() >= 10 {
+                        break;
+                    }
+                }
+            }
+            out
+        };
+
+        if rows.is_empty() {
+            return Ok(json!({ "found": false, "notes": [] }));
+        }
+
+        let mut notes = Vec::with_capacity(rows.len());
+        for (note_id, card_type, queue, ivl, reps, lapses) in rows {
+            let state = if queue == -1 {
+                "suspended"
+            } else {
+                match card_type {
+                    0 => "new",
+                    1 => "learning",
+                    3 => "relearning",
+                    2 if ivl >= 21 => "mature",
+                    2 => "young",
+                    _ => "new",
+                }
+            };
+            let interval_days = if card_type == 2 && ivl > 0 { ivl } else { 0 };
+
+            let note = self.note(note_id)?;
+            let context_field = note
+                .field_names
+                .iter()
+                .zip(note.note.fields())
+                .find(|(name, _)| name.eq_ignore_ascii_case("context"))
+                .map(|(_, value)| value.clone());
+            let definition_text = extract_definition_text(&note.field_names, note.note.fields());
+
+            notes.push(json!({
+                "note_id": note_id,
+                "state": state,
+                "interval_days": interval_days,
+                "reps": reps,
+                "lapses": lapses,
+                "definition_text": definition_text,
+                "has_context_field": context_field.is_some(),
+                "context": context_field,
+            }));
+        }
+
+        Ok(json!({
+            "found": true,
+            "notes": notes,
+        }))
+    }
+}
+
+fn db_err(err: impl std::fmt::Display) -> ApiError {
+    ApiError::new(
+        StatusCode::INTERNAL_SERVER_ERROR,
+        "anki_error",
+        err.to_string(),
+    )
+}
+
+fn extract_definition_text(field_names: &[String], fields: &[String]) -> Option<String> {
+    let raw = field_names
+        .iter()
+        .zip(fields)
+        .find(|(name, _)| name.eq_ignore_ascii_case("definition"))
+        .map(|(_, v)| v.as_str())?;
+
+    let owned = if let Ok(v) = serde_json::from_str::<Value>(raw) {
+        v.get("text")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_owned()
+    } else {
+        raw.to_owned()
+    };
+    let normalized = owned.split_whitespace().collect::<Vec<_>>().join(" ");
+    if normalized.is_empty() {
+        None
+    } else {
+        Some(normalized)
     }
 }
 
