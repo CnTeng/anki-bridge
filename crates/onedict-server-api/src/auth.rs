@@ -63,6 +63,33 @@ impl SharedHandle {
             .map(|filename| json!({"filename": filename}))
     }
 
+    pub(crate) async fn get_settings(&self) -> Result<Value, ApiError> {
+        let (raw, updated_at) = self
+            .server
+            .get_user_settings(self.user.to_string())
+            .await
+            .map_err(ApiError::from)?;
+        let settings = match raw {
+            Some(text) => serde_json::from_str::<Value>(&text).unwrap_or(Value::Null),
+            None => Value::Null,
+        };
+        Ok(json!({ "settings": settings, "updated_at": updated_at }))
+    }
+
+    pub(crate) async fn put_settings(&self, settings: Value) -> Result<Value, ApiError> {
+        if !settings.is_object() {
+            return Err(ApiError::invalid("settings must be a JSON object"));
+        }
+        let serialized = serde_json::to_string(&settings)
+            .map_err(|err| ApiError::invalid(format!("Invalid settings JSON: {err}")))?;
+        let updated_at = self
+            .server
+            .put_user_settings(self.user.to_string(), serialized)
+            .await
+            .map_err(ApiError::from)?;
+        Ok(json!({ "settings": settings, "updated_at": updated_at }))
+    }
+
     pub(crate) async fn read_media(&self, filename: String) -> Result<Vec<u8>, ApiError> {
         self.server
             .run_user(self.user.clone(), move |server, user| {

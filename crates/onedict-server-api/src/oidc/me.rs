@@ -9,7 +9,7 @@ use axum::response::IntoResponse;
 use axum_extra::extract::cookie::CookieJar;
 use onedict_server_core::{ApiError, Engine};
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::{LoginState, PRIVATE_HEADERS, require_session};
 use crate::{ApiJson, ApiPath};
@@ -24,6 +24,12 @@ pub(super) struct CreateTokenRequest {
 #[serde(deny_unknown_fields)]
 pub(super) struct CreateDeckRequest {
     name: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct PutSettingsRequest {
+    settings: Value,
 }
 
 pub(super) async fn profile(
@@ -121,4 +127,46 @@ pub(super) async fn revoke_token(
         .await
         .map_err(ApiError::from)?;
     Ok((StatusCode::NO_CONTENT, PRIVATE_HEADERS))
+}
+
+pub(super) async fn get_settings(
+    State(login): State<LoginState>,
+    jar: CookieJar,
+) -> Result<impl IntoResponse, ApiError> {
+    let user = require_session(&login, &jar).await?;
+    let (raw, updated_at) = login
+        .server
+        .get_user_settings(user.email)
+        .await
+        .map_err(ApiError::from)?;
+    let settings = match raw {
+        Some(text) => serde_json::from_str::<Value>(&text).unwrap_or(Value::Null),
+        None => Value::Null,
+    };
+    Ok((
+        PRIVATE_HEADERS,
+        Json(json!({ "settings": settings, "updated_at": updated_at })),
+    ))
+}
+
+pub(super) async fn put_settings(
+    State(login): State<LoginState>,
+    jar: CookieJar,
+    ApiJson(req): ApiJson<PutSettingsRequest>,
+) -> Result<impl IntoResponse, ApiError> {
+    if !req.settings.is_object() {
+        return Err(ApiError::invalid("settings must be a JSON object"));
+    }
+    let user = require_session(&login, &jar).await?;
+    let serialized = serde_json::to_string(&req.settings)
+        .map_err(|err| ApiError::invalid(format!("Invalid settings JSON: {err}")))?;
+    let updated_at = login
+        .server
+        .put_user_settings(user.email, serialized)
+        .await
+        .map_err(ApiError::from)?;
+    Ok((
+        PRIVATE_HEADERS,
+        Json(json!({ "settings": req.settings, "updated_at": updated_at })),
+    ))
 }

@@ -1,4 +1,4 @@
-import { KeyRound, Layers, LogOut, Smartphone } from "lucide-preact";
+import { KeyRound, Layers, LogOut, SlidersHorizontal, Smartphone } from "lucide-preact";
 import { useEffect, useState } from "preact/hooks";
 import {
   type ApiTokenInfo,
@@ -11,10 +11,11 @@ import { ErrorBanner, outlineBtnClass } from "./views/ui";
 import { ConnectView } from "./views/connect";
 import { DecksTab } from "./views/decks";
 import { LoginView } from "./views/login";
+import { SettingsTab } from "./views/settings";
 import { SyncTab } from "./views/sync";
 import { TokensTab } from "./views/tokens";
 
-type TabId = "decks" | "sync" | "keys";
+type TabId = "decks" | "settings" | "sync" | "keys";
 
 function DashboardView({
   user,
@@ -57,6 +58,7 @@ function DashboardView({
 
   const navItems: { id: TabId; label: string; icon: typeof Layers; badge?: number }[] = [
     { id: "decks", label: "Decks", icon: Layers, badge: overview?.decks.length },
+    { id: "settings", label: "Settings", icon: SlidersHorizontal },
     { id: "sync", label: "Anki Sync", icon: Smartphone },
     { id: "keys", label: "API Keys", icon: KeyRound, badge: tokens.length },
   ];
@@ -147,6 +149,8 @@ function DashboardView({
               onError={setError}
             />
           )}
+
+          {activeTab === "settings" && <SettingsTab overview={overview} onError={setError} />}
 
           {activeTab === "sync" && (
             <SyncTab user={user} onUserChange={onUserChange} onError={setError} />

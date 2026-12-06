@@ -115,6 +115,12 @@ impl Accounts {
                 created_at INTEGER NOT NULL,
                 expires_at INTEGER NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS user_settings (
+                email TEXT PRIMARY KEY REFERENCES users(email) ON DELETE CASCADE,
+                data TEXT NOT NULL,
+                updated_at INTEGER NOT NULL
+            );
             ",
         )
         .or_internal_err("initialize bridge account schema")?;
@@ -516,6 +522,40 @@ impl Accounts {
             }
             _ => Ok(PollConnectResult::Expired),
         }
+    }
+
+    pub fn get_user_settings(&self, email: &str) -> HttpResult<(Option<String>, i64)> {
+        let normalized = normalize_email(email)?;
+        let row: Option<(String, i64)> = self
+            .db
+            .query_row(
+                "SELECT data, updated_at FROM user_settings WHERE email = ?1",
+                params![normalized],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()
+            .or_internal_err("query user settings")?;
+        Ok(match row {
+            Some((data, updated_at)) => (Some(data), updated_at),
+            None => (None, 0),
+        })
+    }
+
+    pub fn put_user_settings(&self, email: &str, data: &str) -> HttpResult<i64> {
+        let normalized = normalize_email(email)?;
+        if data.len() > 64 * 1024 {
+            return None.or_bad_request("Settings payload is too large");
+        }
+        let now = now_unix();
+        self.db
+            .execute(
+                "INSERT INTO user_settings (email, data, updated_at)
+                 VALUES (?1, ?2, ?3)
+                 ON CONFLICT(email) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at",
+                params![normalized, data, now],
+            )
+            .or_internal_err("save user settings")?;
+        Ok(now)
     }
 }
 

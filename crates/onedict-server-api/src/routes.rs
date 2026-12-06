@@ -27,6 +27,7 @@ pub(crate) fn router() -> Router {
         )
         .route("/v1/cards/{id}", get(card))
         .route("/v1/memory", get(memory))
+        .route("/v1/settings", get(get_settings).put(put_settings))
         .route("/v1/media", post(add_media))
         .route("/v1/media/check", get(check_media))
         .route("/v1/media/files/{filename}", get(read_media))
@@ -174,6 +175,21 @@ async fn memory(
     core.read(move |engine| engine.word_memory(query.word))
         .await
         .map(Json)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PutSettingsRequest {
+    settings: Value,
+}
+async fn get_settings(Extension(core): Extension<SharedHandle>) -> Result<Json<Value>, ApiError> {
+    core.get_settings().await.map(Json)
+}
+async fn put_settings(
+    Extension(core): Extension<SharedHandle>,
+    ApiJson(request): ApiJson<PutSettingsRequest>,
+) -> Result<Json<Value>, ApiError> {
+    core.put_settings(request.settings).await.map(Json)
 }
 
 #[derive(Deserialize)]

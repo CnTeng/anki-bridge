@@ -40,6 +40,24 @@ export interface ConnectInfo {
   expires_at: number;
 }
 
+export interface SyncedSettings {
+  ai?: {
+    baseUrl?: string;
+    model?: string;
+    apiKey?: string;
+    responseLanguage?: string;
+  };
+  anki?: {
+    connectUrl?: string;
+    deck?: string;
+  };
+}
+
+export interface UserSettingsResponse {
+  settings: SyncedSettings | null;
+  updated_at: number;
+}
+
 export class HttpError extends Error {
   constructor(
     public readonly status: number,
@@ -96,5 +114,11 @@ export const api = {
   approveConnect: (id: string) =>
     request<{ status: string }>(`/v1/auth/connect/${encodeURIComponent(id)}/approve`, {
       method: "POST",
+    }),
+  getSettings: () => request<UserSettingsResponse>("/v1/me/settings"),
+  putSettings: (settings: SyncedSettings) =>
+    request<UserSettingsResponse>("/v1/me/settings", {
+      method: "PUT",
+      body: JSON.stringify({ settings }),
     }),
 };

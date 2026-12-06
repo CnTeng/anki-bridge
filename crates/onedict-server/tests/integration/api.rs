@@ -314,3 +314,40 @@ async fn word_memory_lookup_and_context_append() {
 
     srv.shutdown().await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn user_settings_sync_roundtrip() {
+    let srv = TestServer::start(&["test@example.com"]).await;
+    let api = &srv.api;
+
+    let initial = api.get("/v1/settings").await;
+    assert_eq!(initial["settings"], json!(null));
+    assert_eq!(initial["updated_at"], 0);
+
+    let payload = json!({
+        "settings": {
+            "ai": { "baseUrl": "https://api.openai.com/v1", "model": "gpt-4o-mini" },
+            "anki": { "deck": "English::Vocab" }
+        }
+    });
+    let saved = api
+        .send(Method::PUT, "/v1/settings", &payload, StatusCode::OK)
+        .await;
+    assert_eq!(saved["settings"], payload["settings"]);
+    assert!(saved["updated_at"].as_i64().unwrap() > 0);
+
+    let fetched = api.get("/v1/settings").await;
+    assert_eq!(fetched["settings"], payload["settings"]);
+    assert_eq!(fetched["updated_at"], saved["updated_at"]);
+
+    // Non-object settings payload is rejected.
+    api.send(
+        Method::PUT,
+        "/v1/settings",
+        &json!({ "settings": "invalid" }),
+        StatusCode::UNPROCESSABLE_ENTITY,
+    )
+    .await;
+
+    srv.shutdown().await;
+}

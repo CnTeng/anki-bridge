@@ -299,6 +299,16 @@ impl AccountStore {
             .await
     }
 
+    pub async fn get_user_settings(&self, username: String) -> HttpResult<(Option<String>, i64)> {
+        self.run(move |state| state.accounts.get_user_settings(&username))
+            .await
+    }
+
+    pub async fn put_user_settings(&self, username: String, data: String) -> HttpResult<i64> {
+        self.run(move |state| state.accounts.put_user_settings(&username, &data))
+            .await
+    }
+
     fn locked<T>(&self, operation: impl FnOnce(&mut StoreInner) -> HttpResult<T>) -> HttpResult<T> {
         let mut state = self.state.lock().map_err(|_| {
             HttpError::new_without_source(

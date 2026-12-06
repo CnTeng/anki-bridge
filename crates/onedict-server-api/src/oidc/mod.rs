@@ -181,6 +181,10 @@ pub async fn router(server: AccountStore, config: OidcConfig) -> anyhow::Result<
         .route("/v1/auth/connect/{id}/approve", post(connect::approve))
         .route("/v1/me", get(me::profile))
         .route("/v1/me/decks", get(me::decks).post(me::create_deck))
+        .route(
+            "/v1/me/settings",
+            get(me::get_settings).put(me::put_settings),
+        )
         .route("/v1/me/sync-key/rotate", post(me::rotate_sync_key))
         .route("/v1/me/tokens", get(me::list_tokens).post(me::create_token))
         .route("/v1/me/tokens/{id}", delete(me::revoke_token))
