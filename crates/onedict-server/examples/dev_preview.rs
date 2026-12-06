@@ -1,5 +1,5 @@
-//! Zero-config local preview server: runs a local Mock OIDC provider + full onedict-server
-//! (native sync + REST API + embedded Web UI) on http://127.0.0.1:8766.
+//! Zero-config local preview server: runs a local Mock OIDC provider + full
+//! onedict-server (native sync + REST API + embedded Web UI) on http://127.0.0.1:8766.
 //!
 //! Usage:
 //!   cd web && npm install && npm run build
@@ -11,13 +11,13 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use onedict_server_api::{OidcConfig, oidc_router, router as api_router, web_router};
-use onedict_server_sync::AccountStore;
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::response::Redirect;
 use axum::routing::{get, post};
 use axum::{Form, Json, Router};
+use onedict_server_api::{OidcConfig, oidc_router, router as api_router, web_router};
+use onedict_server_sync::AccountStore;
 use openidconnect::core::{
     CoreEdDsaPrivateSigningKey, CoreIdToken, CoreIdTokenClaims, CoreJsonWebKeySet,
     CoreJwsSigningAlgorithm,
@@ -160,15 +160,12 @@ async fn main() -> anyhow::Result<()> {
         std::env::var("PUBLIC_URL").unwrap_or_else(|_| "http://127.0.0.1:8766".to_owned());
     let app = api_router(server.clone())
         .merge(
-            oidc_router(
-                server.clone(),
-                OidcConfig {
-                    issuer: issuer.clone(),
-                    client_id: CLIENT_ID.to_owned(),
-                    client_secret: CLIENT_SECRET.to_owned(),
-                    public_url: public_url.clone(),
-                },
-            )
+            oidc_router(server.clone(), OidcConfig {
+                issuer: issuer.clone(),
+                client_id: CLIENT_ID.to_owned(),
+                client_secret: CLIENT_SECRET.to_owned(),
+                public_url: public_url.clone(),
+            })
             .await?,
         )
         .merge(web_router());

@@ -1,11 +1,11 @@
 //! OneDict one-click browser connect (device-authorization style) endpoints.
 
-use onedict_server_core::ApiError;
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum_extra::extract::cookie::CookieJar;
+use onedict_server_core::ApiError;
 use serde::Deserialize;
 use serde_json::json;
 

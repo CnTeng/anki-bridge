@@ -1,9 +1,9 @@
 //! Embedded modern SPA served directly from the compiled binary.
 
-use onedict_server_core::ApiError;
 use axum::Router;
 use axum::http::{StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
+use onedict_server_core::ApiError;
 use rust_embed::RustEmbed;
 
 #[derive(RustEmbed)]
@@ -16,7 +16,11 @@ pub(crate) fn router() -> Router {
 
 async fn serve_spa(uri: Uri) -> Response {
     let path = uri.path().trim_start_matches('/');
-    if path.starts_with("v1/") || path == "v1" || path.starts_with("sync/") || path.starts_with("msync/") {
+    if path.starts_with("v1/")
+        || path == "v1"
+        || path.starts_with("sync/")
+        || path.starts_with("msync/")
+    {
         return ApiError::new(StatusCode::NOT_FOUND, "not_found", "Unknown API route")
             .into_response();
     }

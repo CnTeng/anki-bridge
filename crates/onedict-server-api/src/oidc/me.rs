@@ -2,12 +2,12 @@
 
 use std::sync::Arc;
 
-use onedict_server_core::{ApiError, Engine};
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum_extra::extract::cookie::CookieJar;
+use onedict_server_core::{ApiError, Engine};
 use serde::Deserialize;
 use serde_json::json;
 
@@ -43,9 +43,7 @@ pub(super) async fn decks(
     let overview = login
         .server
         .run_user(email, |server, account| {
-            server.read_user_collection(account, |col| {
-                Engine::from_collection(col).deck_overview()
-            })
+            server.read_user_collection(account, |col| Engine::from_collection(col).deck_overview())
         })
         .await
         .map_err(ApiError::from)?;

@@ -1,5 +1,6 @@
-//! Generic OpenID Connect login, web sessions, device connect flow, and user self-service APIs.
-//! Protocol verification is owned by openidconnect; cookies by Axum.
+//! Generic OpenID Connect login, web sessions, device connect flow, and user
+//! self-service APIs. Protocol verification is owned by openidconnect; cookies
+//! by Axum.
 
 mod connect;
 mod me;
@@ -7,8 +8,6 @@ mod me;
 use std::net::IpAddr;
 use std::time::{Duration, SystemTime};
 
-use onedict_server_core::ApiError;
-use onedict_server_sync::{AccountStore, UserProfile};
 use anyhow::{Context, ensure};
 use axum::Router;
 use axum::extract::{FromRef, State};
@@ -16,6 +15,8 @@ use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Redirect};
 use axum::routing::{delete, get, post};
 use axum_extra::extract::cookie::{Cookie, CookieJar, Key, PrivateCookieJar, SameSite};
+use onedict_server_core::ApiError;
+use onedict_server_sync::{AccountStore, UserProfile};
 use openidconnect::core::{CoreAuthenticationFlow, CoreClient, CoreProviderMetadata};
 use openidconnect::reqwest::{Client as HttpClient, Url, redirect};
 use openidconnect::{
@@ -124,8 +125,8 @@ fn sanitize_next(next: Option<&str>) -> String {
     }
 }
 
-/// Mount generic OpenID Connect login, session management, OneDict connect flow,
-/// and user self-service APIs.
+/// Mount generic OpenID Connect login, session management, OneDict connect
+/// flow, and user self-service APIs.
 pub async fn router(server: AccountStore, config: OidcConfig) -> anyhow::Result<Router> {
     server_url(&config.issuer)?;
     let public = server_url(&config.public_url)?;

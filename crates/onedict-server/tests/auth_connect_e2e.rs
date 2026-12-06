@@ -1,16 +1,17 @@
-//! Layer 1 E2E tests: full HTTP + SQLite + Mock OIDC Provider + native sync + embedded SPA.
+//! Layer 1 E2E tests: full HTTP + SQLite + Mock OIDC Provider + native sync +
+//! embedded SPA.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use onedict_server_api::{OidcConfig, oidc_router, router as api_router, web_router};
-use onedict_server_sync::AccountStore;
 use axum::body::Body;
 use axum::extract::State;
 use axum::http::{Method, Request, StatusCode, header};
 use axum::routing::{get, post};
 use axum::{Form, Json, Router};
+use onedict_server_api::{OidcConfig, oidc_router, router as api_router, web_router};
+use onedict_server_sync::AccountStore;
 use openidconnect::core::{
     CoreEdDsaPrivateSigningKey, CoreIdToken, CoreIdTokenClaims, CoreJsonWebKeySet,
     CoreJwsSigningAlgorithm,
@@ -166,7 +167,11 @@ impl TestHarness {
             public_url: "http://127.0.0.1:8766".to_owned(),
         };
         let app = api_router(server.clone())
-            .merge(oidc_router(server, config).await.expect("build oidc router"))
+            .merge(
+                oidc_router(server, config)
+                    .await
+                    .expect("build oidc router"),
+            )
             .merge(web_router());
         Self {
             _dir: dir,
@@ -256,21 +261,22 @@ async fn oidc_login_jit_provisioning_and_logout() {
 
     // Unauthenticated /v1/me -> 401
     let (status, _, _) = h
-        .send(Request::builder().uri("/v1/me").body(Body::empty()).unwrap())
+        .send(
+            Request::builder()
+                .uri("/v1/me")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 
     // First OIDC login provisions user by email
     let (session1, redirect) = h
-        .oidc_login(
-            "/",
-            "code-1",
-            MockOidcUser {
-                sub: "sub-alice".into(),
-                email: "Alice@Example.com".into(),
-                name: "Alice Wonderland".into(),
-            },
-        )
+        .oidc_login("/", "code-1", MockOidcUser {
+            sub: "sub-alice".into(),
+            email: "Alice@Example.com".into(),
+            name: "Alice Wonderland".into(),
+        })
         .await;
     assert_eq!(redirect, "/");
 
@@ -292,15 +298,11 @@ async fn oidc_login_jit_provisioning_and_logout() {
 
     // Same email (even with a different sub) binds to the same account and sync_key
     let (session1_again, _) = h
-        .oidc_login(
-            "/",
-            "code-2",
-            MockOidcUser {
-                sub: "sub-alice-rebound".into(),
-                email: "alice@example.com".into(),
-                name: "Alice Rebound".into(),
-            },
-        )
+        .oidc_login("/", "code-2", MockOidcUser {
+            sub: "sub-alice-rebound".into(),
+            email: "alice@example.com".into(),
+            name: "Alice Rebound".into(),
+        })
         .await;
     let (_, _, body) = h
         .send(
@@ -375,15 +377,11 @@ async fn oidc_login_jit_provisioning_and_logout() {
 async fn credential_isolation_and_sync_key_rotation() {
     let h = TestHarness::new().await;
     let (session, _) = h
-        .oidc_login(
-            "/",
-            "code-iso",
-            MockOidcUser {
-                sub: "sub-bob".into(),
-                email: "bob@example.com".into(),
-                name: "Bob".into(),
-            },
-        )
+        .oidc_login("/", "code-iso", MockOidcUser {
+            sub: "sub-bob".into(),
+            email: "bob@example.com".into(),
+            name: "Bob".into(),
+        })
         .await;
 
     let (_, _, body) = h
@@ -540,15 +538,11 @@ async fn onedict_connect_flow_end_to_end() {
     // 3. Browser signs in via OIDC with ?next=/connect?id=...
     let next_path = format!("/connect?id={id}");
     let (session, redirect) = h
-        .oidc_login(
-            &next_path,
-            "code-connect",
-            MockOidcUser {
-                sub: "sub-carol".into(),
-                email: "carol@example.com".into(),
-                name: "Carol".into(),
-            },
-        )
+        .oidc_login(&next_path, "code-connect", MockOidcUser {
+            sub: "sub-carol".into(),
+            email: "carol@example.com".into(),
+            name: "Carol".into(),
+        })
         .await;
     assert_eq!(redirect, next_path);
 
@@ -639,7 +633,10 @@ async fn embedded_spa_and_api_404_isolation() {
             .get(header::CONTENT_TYPE)
             .and_then(|v| v.to_str().ok())
             .unwrap_or("");
-        assert!(ct.contains("text/html"), "expected html for {path}, got {ct}");
+        assert!(
+            ct.contains("text/html"),
+            "expected html for {path}, got {ct}"
+        );
     }
 
     let (status, _, body) = h

@@ -4,9 +4,9 @@ mod sync;
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use axum::Router;
 use onedict_server_core::{ApiError, CreateNoteRequest, Engine, NoteResponse};
 use onedict_server_sync::AccountStore;
-use axum::Router;
 use openidconnect::reqwest::{Client, Method, RequestBuilder, StatusCode};
 use serde::Serialize;
 use serde_json::{Value, json};

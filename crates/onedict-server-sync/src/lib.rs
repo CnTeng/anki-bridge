@@ -20,10 +20,10 @@ use anki::sync::response::SyncResponse;
 use axum::http::StatusCode;
 use tokio::sync::Semaphore;
 
-use self::media::MediaStore;
 pub use self::accounts::{
     ApiTokenInfo, ConnectInfo, CreatedApiToken, PollConnectResult, StartedConnect, UserProfile,
 };
+use self::media::MediaStore;
 
 const QUEUE_CAPACITY: u32 = 32;
 const SYNC_IDLE_TIMEOUT: Duration = Duration::from_secs(300);
@@ -205,7 +205,8 @@ impl AccountStore {
             .await
     }
 
-    /// Resolve or provision an identity already verified by the OIDC relying party.
+    /// Resolve or provision an identity already verified by the OIDC relying
+    /// party.
     pub async fn authenticate_oidc(
         &self,
         issuer: String,
@@ -214,12 +215,9 @@ impl AccountStore {
         display_name: Option<String>,
     ) -> HttpResult<UserProfile> {
         self.run(move |state| {
-            state.accounts.oidc_upsert_login(
-                &issuer,
-                &subject,
-                &email,
-                display_name.as_deref(),
-            )
+            state
+                .accounts
+                .oidc_upsert_login(&issuer, &subject, &email, display_name.as_deref())
         })
         .await
     }

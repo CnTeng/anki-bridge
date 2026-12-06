@@ -5,9 +5,9 @@ use std::time::Duration;
 use anki::collection::{Collection, CollectionBuilder};
 use anki::prelude::I18n;
 use anki::sync::login::{SyncAuth, sync_login};
-use onedict_server_core::{ApiError, Engine, NoteResponse};
 use anki_proto::sync::sync_collection_response::ChangesRequired;
 use axum::http::StatusCode;
+use onedict_server_core::{ApiError, Engine, NoteResponse};
 use openidconnect::reqwest::Client as HttpClient;
 use serde_json::{Value, json};
 

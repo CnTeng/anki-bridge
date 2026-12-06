@@ -1,5 +1,5 @@
-//! SQLite-backed accounts, API tokens, web sessions, and device connect requests.
-//! Accounts are bound by OIDC email; no local passwords exist.
+//! SQLite-backed accounts, API tokens, web sessions, and device connect
+//! requests. Accounts are bound by OIDC email; no local passwords exist.
 
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -274,10 +274,9 @@ impl Accounts {
         let new_key = random_hex(32);
         let updated = self
             .db
-            .execute(
-                "UPDATE users SET sync_key = ?1 WHERE email = ?2",
-                params![new_key, normalized],
-            )
+            .execute("UPDATE users SET sync_key = ?1 WHERE email = ?2", params![
+                new_key, normalized
+            ])
             .or_internal_err("rotate sync key")?;
         if updated == 0 {
             return None.or_not_found("unknown account");
@@ -288,10 +287,11 @@ impl Accounts {
     pub fn create_web_session(&self, email: &str) -> HttpResult<(String, i64)> {
         let normalized = normalize_email(email)?;
         let now = now_unix();
-        let _ = self.db.execute(
-            "DELETE FROM web_sessions WHERE expires_at <= ?1",
-            params![now],
-        );
+        let _ = self
+            .db
+            .execute("DELETE FROM web_sessions WHERE expires_at <= ?1", params![
+                now
+            ]);
         let raw = random_hex(32);
         let hash = sha256_hex(&raw);
         let expires_at = now + SESSION_TTL_SECS;
@@ -325,10 +325,9 @@ impl Accounts {
     pub fn delete_web_session(&self, raw: &str) -> HttpResult<()> {
         let hash = sha256_hex(raw);
         self.db
-            .execute(
-                "DELETE FROM web_sessions WHERE token_hash = ?1",
-                params![hash],
-            )
+            .execute("DELETE FROM web_sessions WHERE token_hash = ?1", params![
+                hash
+            ])
             .or_internal_err("delete web session")?;
         Ok(())
     }

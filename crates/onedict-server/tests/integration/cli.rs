@@ -99,9 +99,9 @@ async fn process_lifecycle_persists_state_across_restart() {
     use std::path::Path;
     use std::process::{Child, ChildStderr, Stdio};
 
-    use onedict_server_sync::AccountStore;
     use axum::routing::get;
     use axum::{Json, Router};
+    use onedict_server_sync::AccountStore;
 
     use crate::support::{RestClient, provision_user, serve};
 

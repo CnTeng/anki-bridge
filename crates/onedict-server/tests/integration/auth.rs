@@ -3,10 +3,10 @@ use anki::sync::collection::meta::MetaRequest;
 use anki::sync::collection::protocol::SyncProtocol;
 use anki::sync::login::HostKeyRequest;
 use anki::sync::request::IntoSyncRequest;
-use onedict_server_api::router;
-use onedict_server_sync::AccountStore;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
+use onedict_server_api::router;
+use onedict_server_sync::AccountStore;
 use tower::ServiceExt;
 
 use crate::support::provision_user;
@@ -181,11 +181,9 @@ async fn account_symlinks_are_rejected_before_media_access() {
     let (data, outside) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let server = AccountStore::open(data.path()).unwrap();
     let user = provision_user(&server, "test@example.com").await;
-    // Trigger creation of the user's storage directory, then shut down and replace it with a symlink.
-    server
-        .authorize(user.api_token.clone())
-        .await
-        .unwrap();
+    // Trigger creation of the user's storage directory, then shut down and replace
+    // it with a symlink.
+    server.authorize(user.api_token.clone()).await.unwrap();
     server.shutdown().await.unwrap();
 
     let user_col_dir = std::fs::read_dir(data.path().join("collections"))
@@ -199,11 +197,7 @@ async fn account_symlinks_are_rejected_before_media_access() {
 
     let reopened = AccountStore::open(data.path()).unwrap();
     assert_eq!(
-        reopened
-            .authorize(user.api_token)
-            .await
-            .unwrap_err()
-            .code,
+        reopened.authorize(user.api_token).await.unwrap_err().code,
         StatusCode::BAD_REQUEST
     );
     assert!(!outside.path().join("media.db").exists() && !outside.path().join("media").exists());

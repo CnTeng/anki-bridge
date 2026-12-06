@@ -3,11 +3,11 @@ mod config;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 
-use onedict_server_api as api;
-use onedict_server_sync::AccountStore;
 use anyhow::Context;
 use clap::Parser;
 use config::{Config, ListenAddr};
+use onedict_server_api as api;
+use onedict_server_sync::AccountStore;
 
 #[derive(Parser)]
 #[command(

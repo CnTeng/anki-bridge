@@ -5,11 +5,11 @@ mod oidc;
 mod routes;
 mod web;
 
-use onedict_server_core::ApiError;
-use onedict_server_sync::AccountStore;
 use axum::Router;
 use axum::extract::{FromRequest, FromRequestParts};
 pub use oidc::{OidcConfig, router as oidc_router};
+use onedict_server_core::ApiError;
+use onedict_server_sync::AccountStore;
 
 #[derive(FromRequest)]
 #[from_request(via(axum::Json), rejection(ApiError))]

@@ -3,14 +3,14 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use onedict_server_api::{OidcConfig, oidc_router};
-use onedict_server_sync::AccountStore;
 use axum::extract::{Form, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Redirect;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use axum_extra::extract::cookie::{Cookie, SameSite};
+use onedict_server_api::{OidcConfig, oidc_router};
+use onedict_server_sync::AccountStore;
 use openidconnect::core::{
     CoreIdToken, CoreIdTokenClaims, CoreJwsSigningAlgorithm, CoreRsaPrivateSigningKey,
 };
@@ -239,7 +239,8 @@ async fn oidc_flow_verifies_tokens_binding_and_browser_state() {
         .build()
         .unwrap();
 
-    // Happy path: OIDC callback establishes a web session cookie and redirects to "/".
+    // Happy path: OIDC callback establishes a web session cookie and redirects to
+    // "/".
     let (callback, cookie) = begin(&http, &base).await;
     let resp = http
         .get(&callback)
@@ -313,7 +314,8 @@ async fn oidc_flow_verifies_tokens_binding_and_browser_state() {
     assert_eq!(replay.headers()["location"], "/login?error=oidc_failed");
     assert!(find_cookie(replay.headers(), "onedict_session").is_none());
 
-    // Invalid ID tokens and missing email are rejected without issuing a session or leaking keys.
+    // Invalid ID tokens and missing email are rejected without issuing a session or
+    // leaking keys.
     for mode in [
         Mode::MissingEmail,
         Mode::WrongNonce,
@@ -332,7 +334,10 @@ async fn oidc_flow_verifies_tokens_binding_and_browser_state() {
             "/login?error=oidc_failed",
             "{mode:?}"
         );
-        assert!(find_cookie(resp.headers(), "onedict_session").is_none(), "{mode:?}");
+        assert!(
+            find_cookie(resp.headers(), "onedict_session").is_none(),
+            "{mode:?}"
+        );
         assert!(!resp.text().await.unwrap().contains(&sync_key));
     }
 
@@ -368,7 +373,8 @@ async fn oidc_flow_verifies_tokens_binding_and_browser_state() {
         assert_eq!(idp.token_calls.load(Ordering::SeqCst), calls);
     }
 
-    // HTTPS deployment uses __Host- Secure cookies; non-loopback HTTP issuer is rejected.
+    // HTTPS deployment uses __Host- Secure cookies; non-loopback HTTP issuer is
+    // rejected.
     let mut secure = config();
     secure.public_url = "https://anki.example.com".into();
     let resp = oidc_router(server.clone(), secure)

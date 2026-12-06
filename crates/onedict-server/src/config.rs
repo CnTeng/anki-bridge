@@ -2,8 +2,8 @@ use std::fmt;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 
-use onedict_server_api::OidcConfig;
 use anyhow::{Context, bail};
+use onedict_server_api::OidcConfig;
 use serde::{Deserialize, Deserializer, de};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
