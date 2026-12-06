@@ -351,3 +351,89 @@ async fn user_settings_sync_roundtrip() {
 
     srv.shutdown().await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn lookup_history_records_and_exposes_count_in_memory() {
+    let srv = TestServer::start(&["test@example.com"]).await;
+    let api = &srv.api;
+
+    // Empty word is rejected with 400.
+    let bad = api
+        .req(Method::POST, "/v1/lookups")
+        .json(&json!({"word": "   "}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(bad.status(), StatusCode::BAD_REQUEST);
+
+    // Creating a lookup returns 201 Created with resource summary.
+    let created = api
+        .req(Method::POST, "/v1/lookups")
+        .json(&json!({"word": "Serendipity", "context": "A stroke of serendipity."}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(created.status(), StatusCode::CREATED);
+    let body: serde_json::Value = created.json().await.unwrap();
+    assert_eq!(body["word"], "Serendipity");
+    assert_eq!(body["count"], 1);
+
+    // Immediate duplicate with the same context is deduplicated and returns 200 OK.
+    let dedup = api
+        .req(Method::POST, "/v1/lookups")
+        .json(&json!({"word": "serendipity", "context": "A stroke of serendipity."}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(dedup.status(), StatusCode::OK);
+    let dedup_body: serde_json::Value = dedup.json().await.unwrap();
+    assert_eq!(dedup_body["count"], 1);
+
+    // Same word in a different context is recorded as a new lookup (201 Created).
+    let second = api
+        .req(Method::POST, "/v1/lookups")
+        .json(&json!({"word": "serendipity", "context": "Pure serendipity in research."}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(second.status(), StatusCode::CREATED);
+    let second_body: serde_json::Value = second.json().await.unwrap();
+    assert_eq!(second_body["count"], 2);
+
+    // GET /v1/lookups supports RESTful filtering.
+    let list = api.get("/v1/lookups?in_anki=false&limit=10").await;
+    assert_eq!(list["lookups"].as_array().unwrap().len(), 1);
+    assert_eq!(list["lookups"][0]["word"], "serendipity");
+    assert_eq!(list["lookups"][0]["count"], 2);
+    assert_eq!(list["lookups"][0]["in_anki"], false);
+
+    let in_anki_only = api.get("/v1/lookups?in_anki=true").await;
+    assert_eq!(in_anki_only["lookups"].as_array().unwrap().len(), 0);
+
+    // GET /v1/memory exposes lookup_count.
+    let mem = api.get("/v1/memory?word=serendipity").await;
+    assert_eq!(mem["found"], false);
+    assert_eq!(mem["lookup_count"], 2);
+
+    // GET /v1/insights is available on the Bearer REST API.
+    let insights = api.get("/v1/insights").await;
+    assert!(insights["heatmap"].is_array());
+    assert!(insights["maturity"].is_object());
+
+    // DELETE /v1/lookups/{word} returns 204, then 404 when already deleted.
+    let del1 = api
+        .req(Method::DELETE, "/v1/lookups/serendipity")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(del1.status(), StatusCode::NO_CONTENT);
+
+    let del2 = api
+        .req(Method::DELETE, "/v1/lookups/serendipity")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(del2.status(), StatusCode::NOT_FOUND);
+
+    srv.shutdown().await;
+}

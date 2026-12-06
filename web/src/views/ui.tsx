@@ -1,4 +1,4 @@
-import { Check, ChevronDown, Copy, TriangleAlert } from "lucide-preact";
+import { Check, ChevronDown, CircleCheck, Copy, TriangleAlert, X } from "lucide-preact";
 import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
 
@@ -46,6 +46,42 @@ export function ErrorBanner({ message, compact }: { message: string; compact?: b
     >
       <TriangleAlert class="mt-0.5 size-4 shrink-0" />
       <span>{message}</span>
+    </div>
+  );
+}
+
+export function Toast({
+  message,
+  level = "error",
+  onDismiss,
+}: {
+  message: string | null;
+  level?: "error" | "success";
+  onDismiss: () => void;
+}) {
+  if (!message) return null;
+  const isError = level === "error";
+  return (
+    <div
+      role={isError ? "alert" : "status"}
+      class={`bg-background/95 fixed bottom-5 left-1/2 z-50 flex max-w-[min(92vw,28rem)] -translate-x-1/2 items-center gap-2.5 rounded-2xl border px-4 py-2.5 text-sm shadow-lg backdrop-blur-md ${
+        isError ? "border-destructive/35 text-destructive" : "border-success/35 text-success"
+      }`}
+    >
+      {isError ? (
+        <TriangleAlert class="size-4 shrink-0" />
+      ) : (
+        <CircleCheck class="size-4 shrink-0" />
+      )}
+      <span class="text-foreground min-w-0 leading-snug">{message}</span>
+      <button
+        type="button"
+        onClick={onDismiss}
+        aria-label="Dismiss"
+        class="text-muted-foreground hover:text-foreground -mr-1 ml-0.5 flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors"
+      >
+        <X class="size-3.5" />
+      </button>
     </div>
   );
 }

@@ -404,6 +404,231 @@ impl<'a> Engine<'a> {
             "notes": notes,
         }))
     }
+
+    pub fn existing_word_set(&mut self) -> Result<std::collections::HashSet<String>, ApiError> {
+        let db = self.collection.storage.db();
+        let mut stmt = db
+            .prepare("SELECT DISTINCT lower(trim(sfld)) FROM notes")
+            .map_err(db_err)?;
+        let rows = stmt
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(db_err)?;
+        let mut set = std::collections::HashSet::new();
+        for row in rows {
+            set.insert(row.map_err(db_err)?);
+        }
+        Ok(set)
+    }
+
+    pub fn insights(&mut self, year: Option<i32>) -> Result<Value, ApiError> {
+        let db = self.collection.storage.db();
+
+        let current_year: i32 = db
+            .query_row(
+                "SELECT CAST(strftime('%Y', 'now', 'localtime') AS INTEGER)",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(db_err)?;
+        let selected_year = year.unwrap_or(current_year);
+        if !(1970..=2100).contains(&selected_year) {
+            return Err(ApiError::invalid("year must be between 1970 and 2100"));
+        }
+
+        let mut available_years: Vec<i32> = Vec::new();
+        {
+            let mut stmt = db
+                .prepare(
+                    "SELECT DISTINCT CAST(strftime('%Y', id / 1000, 'unixepoch', 'localtime') AS INTEGER) AS y
+                     FROM revlog
+                     ORDER BY y DESC",
+                )
+                .map_err(db_err)?;
+            let rows = stmt.query_map([], |r| r.get::<_, i32>(0)).map_err(db_err)?;
+            for row in rows {
+                available_years.push(row.map_err(db_err)?);
+            }
+        }
+        if !available_years.contains(&current_year) {
+            available_years.push(current_year);
+            available_years.sort_unstable_by(|a, b| b.cmp(a));
+        }
+
+        // 1. Card maturity distribution
+        let (mut new_cnt, mut learning_cnt, mut young_cnt, mut mature_cnt, mut suspended_cnt) =
+            (0_i64, 0_i64, 0_i64, 0_i64, 0_i64);
+        {
+            let mut stmt = db
+                .prepare(
+                    "SELECT type, queue, ivl, COUNT(*) FROM cards GROUP BY type, queue, ivl >= 21",
+                )
+                .map_err(db_err)?;
+            let rows = stmt
+                .query_map([], |r| {
+                    Ok((
+                        r.get::<_, i64>(0)?,
+                        r.get::<_, i64>(1)?,
+                        r.get::<_, i64>(2)?,
+                        r.get::<_, i64>(3)?,
+                    ))
+                })
+                .map_err(db_err)?;
+            for row in rows {
+                let (card_type, queue, ivl, count) = row.map_err(db_err)?;
+                if queue == -1 {
+                    suspended_cnt += count;
+                } else {
+                    match card_type {
+                        0 => new_cnt += count,
+                        1 | 3 => learning_cnt += count,
+                        2 if ivl >= 21 => mature_cnt += count,
+                        2 => young_cnt += count,
+                        _ => new_cnt += count,
+                    }
+                }
+            }
+        }
+
+        // 2. Calendar-year review heatmap
+        let mut heatmap = Vec::new();
+        let mut total_reviews_year = 0_i64;
+        {
+            let year_str = format!("{selected_year:04}");
+            let mut stmt = db
+                .prepare(
+                    "SELECT date(id / 1000, 'unixepoch', 'localtime') AS day, COUNT(*)
+                     FROM revlog
+                     WHERE strftime('%Y', id / 1000, 'unixepoch', 'localtime') = ?1
+                     GROUP BY day
+                     ORDER BY day ASC",
+                )
+                .map_err(db_err)?;
+            let rows = stmt
+                .query_map([year_str], |r| {
+                    Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
+                })
+                .map_err(db_err)?;
+            for row in rows {
+                let (day, count) = row.map_err(db_err)?;
+                total_reviews_year += count;
+                heatmap.push(json!({ "date": day, "count": count }));
+            }
+        }
+
+        // 3. 30-day accuracy + current streak
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis() as i64;
+        let since_365d_ms = now_ms - 366 * 86_400 * 1000;
+        let since_30d_ms = now_ms - 30 * 86_400 * 1000;
+
+        let mut active_days = std::collections::HashSet::new();
+        {
+            let mut stmt = db
+                .prepare(
+                    "SELECT DISTINCT date(id / 1000, 'unixepoch', 'localtime')
+                     FROM revlog
+                     WHERE id >= ?1",
+                )
+                .map_err(db_err)?;
+            let rows = stmt
+                .query_map([since_365d_ms], |r| r.get::<_, String>(0))
+                .map_err(db_err)?;
+            for row in rows {
+                active_days.insert(row.map_err(db_err)?);
+            }
+        }
+
+        let (reviews_30d, passed_30d): (i64, i64) = db
+            .query_row(
+                "SELECT COUNT(*), COALESCE(SUM(CASE WHEN ease > 1 THEN 1 ELSE 0 END), 0)
+                 FROM revlog
+                 WHERE id >= ?1",
+                [since_30d_ms],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .map_err(db_err)?;
+        let accuracy_30d = if reviews_30d > 0 {
+            ((passed_30d as f64 / reviews_30d as f64) * 1000.0).round() / 10.0
+        } else {
+            0.0
+        };
+
+        // Current streak (allowing today to not be reviewed yet if yesterday was
+        // reviewed)
+        let mut streak_days = 0_i64;
+        let today_str: String = db
+            .query_row("SELECT date('now', 'localtime')", [], |r| r.get(0))
+            .map_err(db_err)?;
+        let start_offset = if active_days.contains(&today_str) {
+            0
+        } else {
+            1
+        };
+        for offset in start_offset..366 {
+            let day: String = db
+                .query_row(
+                    "SELECT date('now', 'localtime', ?1)",
+                    [format!("-{offset} days")],
+                    |r| r.get(0),
+                )
+                .map_err(db_err)?;
+            if active_days.contains(&day) {
+                streak_days += 1;
+            } else {
+                break;
+            }
+        }
+
+        // 3. Top leeches (lapses >= 2)
+        let mut leeches = Vec::new();
+        {
+            let mut stmt = db
+                .prepare(
+                    "SELECT n.id, trim(n.sfld), MAX(c.lapses) AS max_lapses, MAX(c.reps), MAX(c.ivl)
+                     FROM notes n
+                     JOIN cards c ON c.nid = n.id
+                     WHERE c.lapses >= 2
+                     GROUP BY n.id
+                     ORDER BY max_lapses DESC, MAX(c.reps) DESC
+                     LIMIT 10",
+                )
+                .map_err(db_err)?;
+            let rows = stmt
+                .query_map([], |r| {
+                    Ok(json!({
+                        "note_id": r.get::<_, i64>(0)?,
+                        "word": r.get::<_, String>(1)?,
+                        "lapses": r.get::<_, i64>(2)?,
+                        "reps": r.get::<_, i64>(3)?,
+                        "interval_days": r.get::<_, i64>(4)?.max(0),
+                    }))
+                })
+                .map_err(db_err)?;
+            for row in rows {
+                leeches.push(row.map_err(db_err)?);
+            }
+        }
+
+        Ok(json!({
+            "year": selected_year,
+            "available_years": available_years,
+            "maturity": {
+                "new": new_cnt,
+                "learning": learning_cnt,
+                "young": young_cnt,
+                "mature": mature_cnt,
+                "suspended": suspended_cnt,
+            },
+            "reviews_30d": reviews_30d,
+            "accuracy_30d": accuracy_30d,
+            "total_reviews_year": total_reviews_year,
+            "streak_days": streak_days,
+            "heatmap": heatmap,
+            "leeches": leeches,
+        }))
+    }
 }
 
 fn db_err(err: impl std::fmt::Display) -> ApiError {

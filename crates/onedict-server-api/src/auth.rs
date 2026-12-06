@@ -16,12 +16,16 @@ pub(crate) struct SharedHandle {
 }
 
 impl SharedHandle {
-    async fn authenticate(server: AccountStore, token: String) -> Result<Self, ApiError> {
-        let user = server.authorize(token).await.map_err(ApiError::from)?;
-        Ok(Self {
+    pub(crate) fn for_user(server: AccountStore, user: impl Into<Arc<str>>) -> Self {
+        Self {
             server,
             user: user.into(),
-        })
+        }
+    }
+
+    async fn authenticate(server: AccountStore, token: String) -> Result<Self, ApiError> {
+        let user = server.authorize(token).await.map_err(ApiError::from)?;
+        Ok(Self::for_user(server, user))
     }
 
     /// Read the account collection without advancing server change metadata.
@@ -88,6 +92,63 @@ impl SharedHandle {
             .await
             .map_err(ApiError::from)?;
         Ok(json!({ "settings": settings, "updated_at": updated_at }))
+    }
+
+    pub(crate) async fn record_lookup(
+        &self,
+        word: String,
+        context: String,
+    ) -> Result<(bool, i64), ApiError> {
+        self.server
+            .record_lookup(self.user.to_string(), word, context)
+            .await
+            .map_err(ApiError::from)
+    }
+
+    pub(crate) async fn list_lookups(
+        &self,
+        limit: usize,
+        in_anki_filter: Option<bool>,
+    ) -> Result<Value, ApiError> {
+        let items = self
+            .server
+            .list_lookups(self.user.to_string(), limit)
+            .await
+            .map_err(ApiError::from)?;
+        let existing = self.read(|engine| engine.existing_word_set()).await?;
+        let enriched: Vec<Value> = items
+            .into_iter()
+            .filter_map(|item| {
+                let in_anki = existing.contains(&item.word.trim().to_lowercase());
+                if let Some(want) = in_anki_filter
+                    && in_anki != want
+                {
+                    return None;
+                }
+                Some(json!({
+                    "word": item.word,
+                    "count": item.count,
+                    "last_context": item.last_context,
+                    "last_seen_at": item.last_seen_at,
+                    "in_anki": in_anki,
+                }))
+            })
+            .collect();
+        Ok(json!({ "lookups": enriched }))
+    }
+
+    pub(crate) async fn delete_lookup(&self, word: String) -> Result<(), ApiError> {
+        self.server
+            .delete_lookup(self.user.to_string(), word)
+            .await
+            .map_err(ApiError::from)
+    }
+
+    pub(crate) async fn lookup_count(&self, word: String) -> Result<i64, ApiError> {
+        self.server
+            .lookup_count(self.user.to_string(), word)
+            .await
+            .map_err(ApiError::from)
     }
 
     pub(crate) async fn read_media(&self, filename: String) -> Result<Vec<u8>, ApiError> {

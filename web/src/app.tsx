@@ -1,4 +1,12 @@
-import { KeyRound, Layers, LogOut, SlidersHorizontal, Smartphone } from "lucide-preact";
+import {
+  BarChart3,
+  History,
+  KeyRound,
+  Layers,
+  LogOut,
+  SlidersHorizontal,
+  Smartphone,
+} from "lucide-preact";
 import { useEffect, useState } from "preact/hooks";
 import {
   type ApiTokenInfo,
@@ -7,15 +15,17 @@ import {
   type UserProfile,
   api,
 } from "./api";
-import { ErrorBanner, outlineBtnClass } from "./views/ui";
+import { ErrorBanner, outlineBtnClass, Toast } from "./views/ui";
 import { ConnectView } from "./views/connect";
 import { DecksTab } from "./views/decks";
+import { HistoryTab } from "./views/history";
+import { InsightsTab } from "./views/insights";
 import { LoginView } from "./views/login";
 import { SettingsTab } from "./views/settings";
 import { SyncTab } from "./views/sync";
 import { TokensTab } from "./views/tokens";
 
-type TabId = "decks" | "settings" | "sync" | "keys";
+type TabId = "insights" | "decks" | "history" | "settings" | "sync" | "keys";
 
 function DashboardView({
   user,
@@ -26,7 +36,7 @@ function DashboardView({
   onUserChange: (next: UserProfile) => void;
   onLogout: () => void;
 }) {
-  const [activeTab, setActiveTab] = useState<TabId>("decks");
+  const [activeTab, setActiveTab] = useState<TabId>("insights");
   const [overview, setOverview] = useState<DeckOverview | null>(null);
   const [loadingDecks, setLoadingDecks] = useState(true);
   const [tokens, setTokens] = useState<ApiTokenInfo[]>([]);
@@ -64,7 +74,9 @@ function DashboardView({
   }, []);
 
   const navItems: { id: TabId; label: string; icon: typeof Layers; badge?: number }[] = [
+    { id: "insights", label: "Insights", icon: BarChart3 },
     { id: "decks", label: "Decks", icon: Layers, badge: overview?.decks.length },
+    { id: "history", label: "History", icon: History },
     { id: "settings", label: "Settings", icon: SlidersHorizontal },
     { id: "sync", label: "Anki Sync", icon: Smartphone },
     { id: "keys", label: "API Keys", icon: KeyRound, badge: tokens.length },
@@ -146,7 +158,7 @@ function DashboardView({
         </aside>
 
         <main key={activeTab} class="animate-sidebar-enter min-w-0 flex-1 px-5 py-6 sm:px-7">
-          {error && <ErrorBanner message={error} />}
+          {activeTab === "insights" && <InsightsTab onError={setError} />}
 
           {activeTab === "decks" && (
             <DecksTab
@@ -156,6 +168,8 @@ function DashboardView({
               onError={setError}
             />
           )}
+
+          {activeTab === "history" && <HistoryTab onError={setError} />}
 
           {activeTab === "settings" && <SettingsTab overview={overview} onError={setError} />}
 
@@ -168,6 +182,7 @@ function DashboardView({
           )}
         </main>
       </div>
+      <Toast message={error} level="error" onDismiss={() => setError(null)} />
     </div>
   );
 }

@@ -56,6 +56,14 @@ pub struct ConnectInfo {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct LookupSummary {
+    pub word: String,
+    pub count: i64,
+    pub last_context: String,
+    pub last_seen_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum PollConnectResult {
     Pending,
@@ -121,6 +129,20 @@ impl Accounts {
                 data TEXT NOT NULL,
                 updated_at INTEGER NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS lookup_history (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                email TEXT NOT NULL REFERENCES users(email) ON DELETE CASCADE,
+                word TEXT NOT NULL,
+                word_norm TEXT NOT NULL,
+                context TEXT NOT NULL DEFAULT '',
+                created_at INTEGER NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_lookup_history_email_word
+                ON lookup_history(email, word_norm);
+            CREATE INDEX IF NOT EXISTS idx_lookup_history_email_created
+                ON lookup_history(email, created_at DESC);
             ",
         )
         .or_internal_err("initialize bridge account schema")?;
@@ -556,6 +578,128 @@ impl Accounts {
             )
             .or_internal_err("save user settings")?;
         Ok(now)
+    }
+
+    pub fn record_lookup(&self, email: &str, word: &str, context: &str) -> HttpResult<(bool, i64)> {
+        let normalized = normalize_email(email)?;
+        let clean_word = word.trim();
+        if clean_word.is_empty() || clean_word.chars().count() > 64 {
+            return None.or_bad_request("word must be 1 to 64 characters");
+        }
+        let word_norm = clean_word.to_lowercase();
+        let clean_context: String = context.trim().chars().take(500).collect();
+        let now = now_unix();
+
+        // Deduplicate repeated lookups of the same word with the same context within
+        // 30s.
+        let recent: Option<(i64, String)> = self
+            .db
+            .query_row(
+                "SELECT created_at, context FROM lookup_history
+                 WHERE email = ?1 AND word_norm = ?2
+                 ORDER BY created_at DESC, id DESC LIMIT 1",
+                params![normalized, word_norm],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()
+            .or_internal_err("check recent lookup")?;
+        let created = if let Some((last_ts, last_ctx)) = recent
+            && last_ctx == clean_context
+            && now - last_ts < 30
+        {
+            false
+        } else {
+            self.db
+                .execute(
+                    "INSERT INTO lookup_history (email, word, word_norm, context, created_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5)",
+                    params![normalized, clean_word, word_norm, clean_context, now],
+                )
+                .or_internal_err("record lookup")?;
+            true
+        };
+        let count: i64 = self
+            .db
+            .query_row(
+                "SELECT COUNT(*) FROM lookup_history WHERE email = ?1 AND word_norm = ?2",
+                params![normalized, word_norm],
+                |row| row.get(0),
+            )
+            .or_internal_err("count lookup history")?;
+        Ok((created, count))
+    }
+
+    pub fn lookup_count(&self, email: &str, word: &str) -> HttpResult<i64> {
+        let normalized = normalize_email(email)?;
+        let word_norm = word.trim().to_lowercase();
+        if word_norm.is_empty() {
+            return Ok(0);
+        }
+        self.db
+            .query_row(
+                "SELECT COUNT(*) FROM lookup_history WHERE email = ?1 AND word_norm = ?2",
+                params![normalized, word_norm],
+                |row| row.get(0),
+            )
+            .or_internal_err("count lookup history")
+    }
+
+    pub fn list_lookups(&self, email: &str, limit: usize) -> HttpResult<Vec<LookupSummary>> {
+        let normalized = normalize_email(email)?;
+        let limit = limit.clamp(1, 200) as i64;
+        let mut stmt = self
+            .db
+            .prepare(
+                "SELECT
+                    (SELECT l2.word FROM lookup_history l2
+                     WHERE l2.email = l.email AND l2.word_norm = l.word_norm
+                     ORDER BY l2.created_at DESC, l2.id DESC LIMIT 1) AS word,
+                    COUNT(*) AS cnt,
+                    (SELECT l3.context FROM lookup_history l3
+                     WHERE l3.email = l.email AND l3.word_norm = l.word_norm AND l3.context != ''
+                     ORDER BY l3.created_at DESC, l3.id DESC LIMIT 1) AS last_context,
+                    MAX(l.created_at) AS last_seen_at
+                 FROM lookup_history l
+                 WHERE l.email = ?1
+                 GROUP BY l.word_norm
+                 ORDER BY cnt DESC, last_seen_at DESC
+                 LIMIT ?2",
+            )
+            .or_internal_err("prepare lookup list")?;
+        let rows = stmt
+            .query_map(params![normalized, limit], |row| {
+                Ok(LookupSummary {
+                    word: row.get(0)?,
+                    count: row.get(1)?,
+                    last_context: row.get::<_, Option<String>>(2)?.unwrap_or_default(),
+                    last_seen_at: row.get(3)?,
+                })
+            })
+            .or_internal_err("query lookup list")?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row.or_internal_err("read lookup row")?);
+        }
+        Ok(out)
+    }
+
+    pub fn delete_lookup(&self, email: &str, word: &str) -> HttpResult<()> {
+        let normalized = normalize_email(email)?;
+        let word_norm = word.trim().to_lowercase();
+        if word_norm.is_empty() {
+            return None.or_bad_request("word must not be empty");
+        }
+        let deleted = self
+            .db
+            .execute(
+                "DELETE FROM lookup_history WHERE email = ?1 AND word_norm = ?2",
+                params![normalized, word_norm],
+            )
+            .or_internal_err("delete lookup history")?;
+        if deleted == 0 {
+            return None.or_not_found("Lookup history entry not found");
+        }
+        Ok(())
     }
 }
 

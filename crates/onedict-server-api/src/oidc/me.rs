@@ -1,18 +1,17 @@
 //! Session-authenticated user self-service console endpoints (`/v1/me/*`).
 
-use std::sync::Arc;
-
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum_extra::extract::cookie::CookieJar;
-use onedict_server_core::{ApiError, Engine};
+use onedict_server_core::ApiError;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{LoginState, PRIVATE_HEADERS, require_session};
-use crate::{ApiJson, ApiPath};
+use crate::auth::SharedHandle;
+use crate::{ApiJson, ApiPath, ApiQuery};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -32,6 +31,29 @@ pub(super) struct PutSettingsRequest {
     settings: Value,
 }
 
+#[derive(Deserialize)]
+pub(super) struct ListLookupsQuery {
+    #[serde(default = "default_lookup_limit")]
+    limit: usize,
+    in_anki: Option<bool>,
+}
+fn default_lookup_limit() -> usize {
+    100
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct RecordLookupRequest {
+    word: String,
+    #[serde(default)]
+    context: String,
+}
+
+async fn session_handle(login: &LoginState, jar: &CookieJar) -> Result<SharedHandle, ApiError> {
+    let user = require_session(login, jar).await?;
+    Ok(SharedHandle::for_user(login.server.clone(), user.email))
+}
+
 pub(super) async fn profile(
     State(login): State<LoginState>,
     jar: CookieJar,
@@ -44,15 +66,8 @@ pub(super) async fn decks(
     State(login): State<LoginState>,
     jar: CookieJar,
 ) -> Result<impl IntoResponse, ApiError> {
-    let user = require_session(&login, &jar).await?;
-    let email: Arc<str> = user.email.into();
-    let overview = login
-        .server
-        .run_user(email, |server, account| {
-            server.read_user_collection(account, |col| Engine::from_collection(col).deck_overview())
-        })
-        .await
-        .map_err(ApiError::from)?;
+    let handle = session_handle(&login, &jar).await?;
+    let overview = handle.read(|engine| engine.deck_overview()).await?;
     Ok((PRIVATE_HEADERS, Json(overview)))
 }
 
@@ -61,17 +76,10 @@ pub(super) async fn create_deck(
     jar: CookieJar,
     ApiJson(req): ApiJson<CreateDeckRequest>,
 ) -> Result<impl IntoResponse, ApiError> {
-    let user = require_session(&login, &jar).await?;
-    let email: Arc<str> = user.email.into();
-    let created = login
-        .server
-        .run_user(email, move |server, account| {
-            server.write_user_collection(account, |col| {
-                Engine::from_collection(col).create_deck(req.name)
-            })
-        })
-        .await
-        .map_err(ApiError::from)?;
+    let handle = session_handle(&login, &jar).await?;
+    let created = handle
+        .write(move |engine| engine.create_deck(req.name))
+        .await?;
     Ok((StatusCode::CREATED, PRIVATE_HEADERS, Json(created)))
 }
 
@@ -80,16 +88,8 @@ pub(super) async fn delete_deck(
     jar: CookieJar,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<impl IntoResponse, ApiError> {
-    let user = require_session(&login, &jar).await?;
-    let email: Arc<str> = user.email.into();
-    login
-        .server
-        .run_user(email, move |server, account| {
-            server
-                .write_user_collection(account, |col| Engine::from_collection(col).delete_deck(id))
-        })
-        .await
-        .map_err(ApiError::from)?;
+    let handle = session_handle(&login, &jar).await?;
+    handle.write(move |engine| engine.delete_deck(id)).await?;
     Ok((StatusCode::NO_CONTENT, PRIVATE_HEADERS))
 }
 
@@ -151,20 +151,8 @@ pub(super) async fn get_settings(
     State(login): State<LoginState>,
     jar: CookieJar,
 ) -> Result<impl IntoResponse, ApiError> {
-    let user = require_session(&login, &jar).await?;
-    let (raw, updated_at) = login
-        .server
-        .get_user_settings(user.email)
-        .await
-        .map_err(ApiError::from)?;
-    let settings = match raw {
-        Some(text) => serde_json::from_str::<Value>(&text).unwrap_or(Value::Null),
-        None => Value::Null,
-    };
-    Ok((
-        PRIVATE_HEADERS,
-        Json(json!({ "settings": settings, "updated_at": updated_at })),
-    ))
+    let handle = session_handle(&login, &jar).await?;
+    Ok((PRIVATE_HEADERS, Json(handle.get_settings().await?)))
 }
 
 pub(super) async fn put_settings(
@@ -172,19 +160,66 @@ pub(super) async fn put_settings(
     jar: CookieJar,
     ApiJson(req): ApiJson<PutSettingsRequest>,
 ) -> Result<impl IntoResponse, ApiError> {
-    if !req.settings.is_object() {
-        return Err(ApiError::invalid("settings must be a JSON object"));
-    }
-    let user = require_session(&login, &jar).await?;
-    let serialized = serde_json::to_string(&req.settings)
-        .map_err(|err| ApiError::invalid(format!("Invalid settings JSON: {err}")))?;
-    let updated_at = login
-        .server
-        .put_user_settings(user.email, serialized)
-        .await
-        .map_err(ApiError::from)?;
+    let handle = session_handle(&login, &jar).await?;
     Ok((
         PRIVATE_HEADERS,
-        Json(json!({ "settings": req.settings, "updated_at": updated_at })),
+        Json(handle.put_settings(req.settings).await?),
     ))
+}
+
+#[derive(Deserialize)]
+pub(super) struct InsightsQuery {
+    year: Option<i32>,
+}
+
+pub(super) async fn insights(
+    State(login): State<LoginState>,
+    jar: CookieJar,
+    ApiQuery(query): ApiQuery<InsightsQuery>,
+) -> Result<impl IntoResponse, ApiError> {
+    let handle = session_handle(&login, &jar).await?;
+    let data = handle
+        .read(move |engine| engine.insights(query.year))
+        .await?;
+    Ok((PRIVATE_HEADERS, Json(data)))
+}
+
+pub(super) async fn list_lookups(
+    State(login): State<LoginState>,
+    jar: CookieJar,
+    ApiQuery(query): ApiQuery<ListLookupsQuery>,
+) -> Result<impl IntoResponse, ApiError> {
+    let handle = session_handle(&login, &jar).await?;
+    let data = handle.list_lookups(query.limit, query.in_anki).await?;
+    Ok((PRIVATE_HEADERS, Json(data)))
+}
+
+pub(super) async fn record_lookup(
+    State(login): State<LoginState>,
+    jar: CookieJar,
+    ApiJson(req): ApiJson<RecordLookupRequest>,
+) -> Result<impl IntoResponse, ApiError> {
+    let handle = session_handle(&login, &jar).await?;
+    let word = req.word.trim().to_owned();
+    let (created, count) = handle.record_lookup(req.word, req.context).await?;
+    let status = if created {
+        StatusCode::CREATED
+    } else {
+        StatusCode::OK
+    };
+    Ok((
+        status,
+        PRIVATE_HEADERS,
+        Json(json!({ "word": word, "count": count })),
+    ))
+}
+
+pub(super) async fn delete_lookup(
+    State(login): State<LoginState>,
+    jar: CookieJar,
+    ApiPath(word): ApiPath<String>,
+) -> Result<impl IntoResponse, ApiError> {
+    let handle = session_handle(&login, &jar).await?;
+    handle.delete_lookup(word).await?;
+    Ok((StatusCode::NO_CONTENT, PRIVATE_HEADERS))
 }

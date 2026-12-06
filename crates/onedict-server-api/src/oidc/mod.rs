@@ -182,6 +182,12 @@ pub async fn router(server: AccountStore, config: OidcConfig) -> anyhow::Result<
         .route("/v1/me", get(me::profile))
         .route("/v1/me/decks", get(me::decks).post(me::create_deck))
         .route("/v1/me/decks/{id}", delete(me::delete_deck))
+        .route("/v1/me/insights", get(me::insights))
+        .route(
+            "/v1/me/lookups",
+            get(me::list_lookups).post(me::record_lookup),
+        )
+        .route("/v1/me/lookups/{word}", delete(me::delete_lookup))
         .route(
             "/v1/me/settings",
             get(me::get_settings).put(me::put_settings),

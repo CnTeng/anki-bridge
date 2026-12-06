@@ -27,7 +27,10 @@ pub(crate) fn router() -> Router {
             get(note).patch(update_note).delete(delete_note),
         )
         .route("/v1/cards/{id}", get(card))
+        .route("/v1/insights", get(insights))
         .route("/v1/memory", get(memory))
+        .route("/v1/lookups", get(list_lookups).post(record_lookup))
+        .route("/v1/lookups/{word}", delete(delete_lookup))
         .route("/v1/settings", get(get_settings).put(put_settings))
         .route("/v1/media", post(add_media))
         .route("/v1/media/check", get(check_media))
@@ -181,9 +184,74 @@ async fn memory(
     Extension(core): Extension<SharedHandle>,
     Query(query): Query<MemoryQuery>,
 ) -> Result<Json<Value>, ApiError> {
-    core.read(move |engine| engine.word_memory(query.word))
+    let word = query.word;
+    let count_word = word.clone();
+    let mut result = core.read(move |engine| engine.word_memory(word)).await?;
+    let lookup_count = core.lookup_count(count_word).await?;
+    if let Some(obj) = result.as_object_mut() {
+        obj.insert("lookup_count".into(), Value::from(lookup_count));
+    }
+    Ok(Json(result))
+}
+
+#[derive(Deserialize)]
+struct InsightsQuery {
+    year: Option<i32>,
+}
+async fn insights(
+    Extension(core): Extension<SharedHandle>,
+    Query(query): Query<InsightsQuery>,
+) -> Result<Json<Value>, ApiError> {
+    core.read(move |engine| engine.insights(query.year))
         .await
         .map(Json)
+}
+
+#[derive(Deserialize)]
+struct ListLookupsQuery {
+    #[serde(default = "default_limit")]
+    limit: usize,
+    in_anki: Option<bool>,
+}
+async fn list_lookups(
+    Extension(core): Extension<SharedHandle>,
+    Query(query): Query<ListLookupsQuery>,
+) -> Result<Json<Value>, ApiError> {
+    core.list_lookups(query.limit, query.in_anki)
+        .await
+        .map(Json)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RecordLookupRequest {
+    word: String,
+    #[serde(default)]
+    context: String,
+}
+async fn record_lookup(
+    Extension(core): Extension<SharedHandle>,
+    ApiJson(request): ApiJson<RecordLookupRequest>,
+) -> Result<(StatusCode, Json<Value>), ApiError> {
+    let word = request.word.trim().to_owned();
+    let (created, count) = core.record_lookup(request.word, request.context).await?;
+    let status = if created {
+        StatusCode::CREATED
+    } else {
+        StatusCode::OK
+    };
+    Ok((
+        status,
+        Json(serde_json::json!({ "word": word, "count": count })),
+    ))
+}
+
+async fn delete_lookup(
+    Extension(core): Extension<SharedHandle>,
+    Path(word): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    core.delete_lookup(word).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Deserialize)]

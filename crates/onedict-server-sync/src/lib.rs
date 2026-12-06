@@ -21,7 +21,8 @@ use axum::http::StatusCode;
 use tokio::sync::Semaphore;
 
 pub use self::accounts::{
-    ApiTokenInfo, ConnectInfo, CreatedApiToken, PollConnectResult, StartedConnect, UserProfile,
+    ApiTokenInfo, ConnectInfo, CreatedApiToken, LookupSummary, PollConnectResult, StartedConnect,
+    UserProfile,
 };
 use self::media::MediaStore;
 
@@ -306,6 +307,35 @@ impl AccountStore {
 
     pub async fn put_user_settings(&self, username: String, data: String) -> HttpResult<i64> {
         self.run(move |state| state.accounts.put_user_settings(&username, &data))
+            .await
+    }
+
+    pub async fn record_lookup(
+        &self,
+        username: String,
+        word: String,
+        context: String,
+    ) -> HttpResult<(bool, i64)> {
+        self.run(move |state| state.accounts.record_lookup(&username, &word, &context))
+            .await
+    }
+
+    pub async fn lookup_count(&self, username: String, word: String) -> HttpResult<i64> {
+        self.run(move |state| state.accounts.lookup_count(&username, &word))
+            .await
+    }
+
+    pub async fn list_lookups(
+        &self,
+        username: String,
+        limit: usize,
+    ) -> HttpResult<Vec<LookupSummary>> {
+        self.run(move |state| state.accounts.list_lookups(&username, limit))
+            .await
+    }
+
+    pub async fn delete_lookup(&self, username: String, word: String) -> HttpResult<()> {
+        self.run(move |state| state.accounts.delete_lookup(&username, &word))
             .await
     }
 

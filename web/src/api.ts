@@ -58,6 +58,45 @@ export interface UserSettingsResponse {
   updated_at: number;
 }
 
+export interface ReviewHeatmapDay {
+  date: string;
+  count: number;
+}
+
+export interface LeechSummary {
+  note_id: number;
+  word: string;
+  lapses: number;
+  reps: number;
+  interval_days: number;
+}
+
+export interface InsightsData {
+  year: number;
+  available_years: number[];
+  maturity: {
+    new: number;
+    learning: number;
+    young: number;
+    mature: number;
+    suspended: number;
+  };
+  reviews_30d: number;
+  accuracy_30d: number;
+  total_reviews_year: number;
+  streak_days: number;
+  heatmap: ReviewHeatmapDay[];
+  leeches: LeechSummary[];
+}
+
+export interface LookupHistoryItem {
+  word: string;
+  count: number;
+  last_context: string;
+  last_seen_at: number;
+  in_anki: boolean;
+}
+
 export class HttpError extends Error {
   constructor(
     public readonly status: number,
@@ -125,4 +164,9 @@ export const api = {
       method: "PUT",
       body: JSON.stringify({ settings }),
     }),
+  insights: (year?: number) =>
+    request<InsightsData>(year ? `/v1/me/insights?year=${year}` : "/v1/me/insights"),
+  lookups: () => request<{ lookups: LookupHistoryItem[] }>("/v1/me/lookups"),
+  deleteLookup: (word: string) =>
+    request<void>(`/v1/me/lookups/${encodeURIComponent(word)}`, { method: "DELETE" }),
 };
