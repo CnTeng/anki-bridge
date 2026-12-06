@@ -1,0 +1,50 @@
+import { Check, Copy, TriangleAlert } from "lucide-preact";
+import { useState } from "preact/hooks";
+
+export const inputClass =
+  "border-input bg-background text-foreground placeholder:text-muted-foreground hover:border-foreground/40 focus-visible:border-primary focus-visible:ring-primary/20 block h-10 w-full rounded-xl border px-3.5 py-1.5 text-sm transition-[border-color,box-shadow,background-color] outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-45";
+
+export const primaryBtnClass =
+  "focus-visible:ring-ring bg-primary-container text-primary-container-foreground inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full border border-transparent px-4 text-sm font-medium transition-[filter,transform] outline-none hover:brightness-95 focus-visible:ring-2 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-45 disabled:active:scale-100";
+
+export const outlineBtnClass =
+  "focus-visible:ring-ring border-border/80 bg-foreground/4 text-foreground hover:bg-foreground/10 inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border px-3.5 text-xs font-medium transition-[background-color,border-color,transform] outline-none focus-visible:ring-2 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-45 disabled:active:scale-100";
+
+export const destructiveBtnClass =
+  "focus-visible:ring-ring border-destructive/30 bg-destructive/8 text-destructive hover:bg-destructive/16 inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-[background-color,border-color,transform] outline-none focus-visible:ring-2 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-45";
+
+export function formatTime(unix: number | null): string {
+  if (!unix) return "Never";
+  return new Date(unix * 1000).toLocaleString();
+}
+
+export function CopyButton({ value, label }: { value: string; label?: string }) {
+  const [copied, setCopied] = useState(false);
+
+  const onCopy = async () => {
+    await navigator.clipboard.writeText(value);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1800);
+  };
+
+  return (
+    <button type="button" onClick={() => void onCopy()} class={outlineBtnClass}>
+      {copied ? <Check class="text-success size-3.5" /> : <Copy class="size-3.5" />}
+      <span>{copied ? "Copied" : (label ?? "Copy")}</span>
+    </button>
+  );
+}
+
+export function ErrorBanner({ message, compact }: { message: string; compact?: boolean }) {
+  return (
+    <div
+      role="alert"
+      class={`border-destructive/35 bg-destructive/12 text-destructive flex items-start gap-2 rounded-2xl border px-3.5 py-2.5 ${
+        compact ? "mb-4 text-xs" : "mb-5 text-sm"
+      }`}
+    >
+      <TriangleAlert class="mt-0.5 size-4 shrink-0" />
+      <span>{message}</span>
+    </div>
+  );
+}

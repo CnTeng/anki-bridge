@@ -2,8 +2,8 @@
   "listen": "127.0.0.1:8766",
   "oidc": {
     "issuer": "https://id.example.com",
-    "client_id": "REPLACE_WITH_POCKET_ID_CLIENT_ID",
-    "client_secret": "REPLACE_WITH_POCKET_ID_CLIENT_SECRET",
+    "client_id": "REPLACE_WITH_OIDC_CLIENT_ID",
+    "client_secret": "REPLACE_WITH_OIDC_CLIENT_SECRET",
     "public_url": "https://anki.example.com"
   }
 }

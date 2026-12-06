@@ -1,6 +1,6 @@
 [workspace]
 members = ["crates/*"]
-default-members = ["crates/anki-bridge"]
+default-members = ["crates/onedict-server"]
 resolver = "3"
 
 [workspace.package]
@@ -13,9 +13,9 @@ publish = false
 anki = { git = "https://github.com/ankitects/anki.git", tag = "26.09.3", features = [
     "rustls",
 ] }
-anki-bridge-api = { path = "crates/anki-bridge-api" }
-anki-bridge-core = { path = "crates/anki-bridge-core" }
-anki-bridge-server = { path = "crates/anki-bridge-server" }
+onedict-server-api = { path = "crates/onedict-server-api" }
+onedict-server-core = { path = "crates/onedict-server-core" }
+onedict-server-sync = { path = "crates/onedict-server-sync" }
 anki_io = { git = "https://github.com/ankitects/anki.git", tag = "26.09.3" }
 anki_proto = { git = "https://github.com/ankitects/anki.git", tag = "26.09.3" }
 anyhow = "1"
@@ -23,12 +23,18 @@ async-trait = "0.1"
 axum = { version = "0.8", features = ["macros"] }
 axum-extra = { version = "0.12", features = ["cookie-private"] }
 clap = { version = "4", features = ["derive"] }
+hex = "0.4"
+mime_guess = "2"
 openidconnect = { version = "4.1", features = [
     "timing-resistant-secret-traits",
 ] }
+rand = "0.8"
+rusqlite = "0.36"
+rust-embed = "8"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha1 = "0.10"
+sha2 = "0.10"
 tempfile = "3"
 tokio = "1"
 tower = { version = "0.5", features = ["util"] }

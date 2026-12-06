@@ -19,11 +19,11 @@
       packages = forEachSystem (
         pkgs:
         let
-          anki-bridge = pkgs.callPackage ./nix/package.nix { };
+          onedict-server = pkgs.callPackage ./nix/package.nix { };
         in
         {
-          inherit anki-bridge;
-          default = anki-bridge;
+          inherit onedict-server;
+          default = onedict-server;
         }
       );
 
@@ -31,18 +31,19 @@
 
       devShells = forEachSystem (pkgs: {
         default = pkgs.mkShell {
-          inputsFrom = [ self.packages.${pkgs.stdenv.hostPlatform.system}.anki-bridge ];
           packages = with pkgs; [
-            cargo-edit
-            cargo-sort
+            cargo
+            rustc
             clippy
             rust-analyzer
             (mkRustfmt pkgs)
-            mold
-            git
-            curl
+            protobuf
+            pkg-config
+            zstd
+            sqlite
+            nodejs
           ];
-          RUSTFLAGS = "-C link-arg=-fuse-ld=mold";
+          PROTOC_BINARY = "${pkgs.protobuf}/bin/protoc";
         };
       });
 

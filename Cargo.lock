@@ -159,70 +159,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "anki-bridge"
-version = "0.1.0"
-dependencies = [
- "anki",
- "anki-bridge-api",
- "anki-bridge-core",
- "anki-bridge-server",
- "anki_proto",
- "anyhow",
- "axum",
- "axum-extra 0.12.6",
- "clap",
- "openidconnect",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
- "tower",
-]
-
-[[package]]
-name = "anki-bridge-api"
-version = "0.1.0"
-dependencies = [
- "anki-bridge-core",
- "anki-bridge-server",
- "anyhow",
- "axum",
- "axum-extra 0.12.6",
- "openidconnect",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "anki-bridge-core"
-version = "0.1.0"
-dependencies = [
- "anki",
- "anki_proto",
- "axum",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "anki-bridge-server"
-version = "0.1.0"
-dependencies = [
- "anki",
- "anki_io",
- "anki_proto",
- "async-trait",
- "axum",
- "serde",
- "serde_json",
- "sha1",
- "tempfile",
- "tokio",
- "unicase",
- "unicode-normalization",
-]
-
-[[package]]
 name = "anki_i18n"
 version = "0.0.0"
 source = "git+https://github.com/ankitects/anki.git?tag=26.09.3#29bb700b951e3f0c0cb69b77c0180fc1fe33e6ba"
@@ -2478,6 +2414,76 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
 
 [[package]]
+name = "onedict-server"
+version = "0.1.0"
+dependencies = [
+ "anki",
+ "anki_proto",
+ "anyhow",
+ "axum",
+ "axum-extra 0.12.6",
+ "clap",
+ "onedict-server-api",
+ "onedict-server-core",
+ "onedict-server-sync",
+ "openidconnect",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tower",
+]
+
+[[package]]
+name = "onedict-server-api"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "axum-extra 0.12.6",
+ "mime_guess",
+ "onedict-server-core",
+ "onedict-server-sync",
+ "openidconnect",
+ "rust-embed",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "onedict-server-core"
+version = "0.1.0"
+dependencies = [
+ "anki",
+ "anki_proto",
+ "axum",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "onedict-server-sync"
+version = "0.1.0"
+dependencies = [
+ "anki",
+ "anki_io",
+ "anki_proto",
+ "async-trait",
+ "axum",
+ "hex",
+ "rand 0.8.8",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha1",
+ "sha2 0.10.9",
+ "tempfile",
+ "tokio",
+ "unicase",
+ "unicode-normalization",
+]
+
+[[package]]
 name = "opaque-debug"
 version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3364,6 +3370,41 @@ dependencies = [
  "hashlink",
  "libsqlite3-sys",
  "smallvec",
+]
+
+[[package]]
+name = "rust-embed"
+version = "8.14.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e98f580cf7a2863aeb6827800283f52cbe6fb3f3bb7c1843783f903c16dcb8ad"
+dependencies = [
+ "rust-embed-impl",
+ "rust-embed-utils",
+ "walkdir",
+]
+
+[[package]]
+name = "rust-embed-impl"
+version = "8.14.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a93e2f69cf224a6c7df7509aa5ba4a23f56828ee41b040e92ac8762371eb9ba7"
+dependencies = [
+ "mime_guess",
+ "proc-macro2",
+ "quote",
+ "rust-embed-utils",
+ "syn 2.0.119",
+ "walkdir",
+]
+
+[[package]]
+name = "rust-embed-utils"
+version = "8.14.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "915e33dccbe7deb2b8a342dc4c517503fe85e0230ddbae40a4fb0220493dad9b"
+dependencies = [
+ "sha2 0.11.1",
+ "walkdir",
 ]
 
 [[package]]

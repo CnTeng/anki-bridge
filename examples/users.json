@@ -1,9 +1,0 @@
-{
-  "alice": {
-    "sync_key": "REPLACE_WITH_64_RANDOM_HEXADECIMAL_CHARACTERS",
-    "oidc": {
-      "issuer": "https://id.example.com",
-      "subject": "REPLACE_WITH_POCKET_ID_USER_ID"
-    }
-  }
-}

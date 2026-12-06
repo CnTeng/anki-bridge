@@ -41,7 +41,7 @@ All `/v1/*` collection and media routes require `Authorization: Bearer <sync_key
 
 ### `GET /v1/auth/oidc`
 
-Starts the PKCE login flow and redirects (`303 See Other`) to the configured OIDC provider with a 5-minute `HttpOnly`, `SameSite=Lax` cookie (`__Host-anki_oidc` over HTTPS).
+Starts the PKCE login flow and redirects (`303 See Other`) to the configured OIDC provider with a 5-minute `HttpOnly`, `SameSite=Lax` cookie (`__Host-onedict_oidc` over HTTPS).
 
 ### `GET /v1/auth/oidc/callback?state=...&code=...`
 

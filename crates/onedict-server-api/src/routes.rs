@@ -1,0 +1,186 @@
+use onedict_server_core::{
+    ApiError, CreateNoteRequest, NoteResponse, NotetypeSchema11, UpdateNoteRequest,
+};
+use axum::body::Bytes;
+use axum::extract::DefaultBodyLimit;
+use axum::http::StatusCode;
+use axum::routing::{get, post};
+use axum::{Extension, Json, Router};
+use serde::Deserialize;
+use serde_json::Value;
+
+use crate::auth::SharedHandle;
+use crate::{ApiJson, ApiPath as Path, ApiQuery as Query};
+
+pub(crate) fn router() -> Router {
+    Router::new()
+        .route("/v1/decks", get(decks).post(create_deck))
+        .route("/v1/notetypes", get(notetypes).post(create_notetype))
+        .route(
+            "/v1/notetypes/{id}",
+            get(notetype).put(update_notetype).delete(delete_notetype),
+        )
+        .route("/v1/notes", get(search).post(add_note))
+        .route(
+            "/v1/notes/{id}",
+            get(note).patch(update_note).delete(delete_note),
+        )
+        .route("/v1/cards/{id}", get(card))
+        .route("/v1/media", post(add_media))
+        .route("/v1/media/check", get(check_media))
+        .route("/v1/media/files/{filename}", get(read_media))
+        .layer(DefaultBodyLimit::max(8 * 1024 * 1024))
+}
+
+async fn notetypes(Extension(core): Extension<SharedHandle>) -> Result<Json<Value>, ApiError> {
+    core.read(|engine| engine.notetypes()).await.map(Json)
+}
+
+async fn notetype(
+    Extension(core): Extension<SharedHandle>,
+    Path(id): Path<i64>,
+) -> Result<Json<NotetypeSchema11>, ApiError> {
+    core.read(move |engine| engine.notetype(id)).await.map(Json)
+}
+
+async fn create_notetype(
+    Extension(core): Extension<SharedHandle>,
+    ApiJson(request): ApiJson<NotetypeSchema11>,
+) -> Result<(StatusCode, Json<NotetypeSchema11>), ApiError> {
+    Ok((
+        StatusCode::CREATED,
+        Json(
+            core.write(move |engine| engine.create_notetype(request))
+                .await?,
+        ),
+    ))
+}
+
+async fn update_notetype(
+    Extension(core): Extension<SharedHandle>,
+    Path(id): Path<i64>,
+    ApiJson(request): ApiJson<NotetypeSchema11>,
+) -> Result<Json<NotetypeSchema11>, ApiError> {
+    core.write(move |engine| engine.update_notetype(id, request))
+        .await
+        .map(Json)
+}
+
+async fn delete_notetype(
+    Extension(core): Extension<SharedHandle>,
+    Path(id): Path<i64>,
+) -> Result<StatusCode, ApiError> {
+    core.write(move |engine| engine.delete_notetype(id)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn decks(Extension(core): Extension<SharedHandle>) -> Result<Json<Value>, ApiError> {
+    core.read(|engine| engine.decks()).await.map(Json)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CreateDeckRequest {
+    name: String,
+}
+async fn create_deck(
+    Extension(core): Extension<SharedHandle>,
+    ApiJson(request): ApiJson<CreateDeckRequest>,
+) -> Result<(StatusCode, Json<Value>), ApiError> {
+    Ok((
+        StatusCode::CREATED,
+        Json(
+            core.write(move |engine| engine.create_deck(request.name))
+                .await?,
+        ),
+    ))
+}
+
+#[derive(Deserialize)]
+struct SearchNotesQuery {
+    #[serde(default)]
+    q: String,
+    #[serde(default)]
+    offset: usize,
+    #[serde(default = "default_limit")]
+    limit: usize,
+}
+fn default_limit() -> usize {
+    100
+}
+
+async fn search(
+    Extension(core): Extension<SharedHandle>,
+    Query(query): Query<SearchNotesQuery>,
+) -> Result<Json<Value>, ApiError> {
+    core.read(move |engine| engine.search(query.q, query.offset, query.limit))
+        .await
+        .map(Json)
+}
+
+async fn note(
+    Extension(core): Extension<SharedHandle>,
+    Path(id): Path<i64>,
+) -> Result<Json<NoteResponse>, ApiError> {
+    core.read(move |engine| engine.note(id)).await.map(Json)
+}
+
+async fn add_note(
+    Extension(core): Extension<SharedHandle>,
+    ApiJson(request): ApiJson<CreateNoteRequest>,
+) -> Result<(StatusCode, Json<NoteResponse>), ApiError> {
+    Ok((
+        StatusCode::CREATED,
+        Json(core.write(move |engine| engine.add_note(request)).await?),
+    ))
+}
+
+async fn update_note(
+    Extension(core): Extension<SharedHandle>,
+    Path(id): Path<i64>,
+    ApiJson(request): ApiJson<UpdateNoteRequest>,
+) -> Result<Json<NoteResponse>, ApiError> {
+    core.write(move |engine| engine.update_note(id, request))
+        .await
+        .map(Json)
+}
+
+async fn delete_note(
+    Extension(core): Extension<SharedHandle>,
+    Path(id): Path<i64>,
+) -> Result<Json<Value>, ApiError> {
+    core.write(move |engine| engine.delete_note(id))
+        .await
+        .map(Json)
+}
+
+async fn card(
+    Extension(core): Extension<SharedHandle>,
+    Path(id): Path<i64>,
+) -> Result<Json<Value>, ApiError> {
+    core.read(move |engine| engine.card(id)).await.map(Json)
+}
+
+#[derive(Deserialize)]
+struct UploadMediaQuery {
+    filename: String,
+}
+async fn add_media(
+    Extension(core): Extension<SharedHandle>,
+    Query(query): Query<UploadMediaQuery>,
+    body: Bytes,
+) -> Result<(StatusCode, Json<Value>), ApiError> {
+    let result = core.add_media(query.filename, body.to_vec()).await?;
+    Ok((StatusCode::CREATED, Json(result)))
+}
+
+async fn read_media(
+    Extension(core): Extension<SharedHandle>,
+    Path(filename): Path<String>,
+) -> Result<Vec<u8>, ApiError> {
+    core.read_media(filename).await
+}
+
+async fn check_media(Extension(core): Extension<SharedHandle>) -> Result<Json<Value>, ApiError> {
+    core.check_media().await.map(Json)
+}

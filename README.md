@@ -1,93 +1,78 @@
-# anki-bridge
+# onedict-server
 
-A headless Rust service hosting the official Anki sync protocol (`/sync`, `/msync`) and a REST API (`/v1/*`) on a single HTTP listener. Desktop Anki, AnkiDroid, and AnkiMobile sync natively while other applications (such as OneDict) read and write the same account collection over REST.
+A single-binary Rust service hosting the official Anki sync protocol (`/sync`, `/msync`), a REST API (`/v1/*`), and an embedded Web UI on one HTTP listener. Desktop Anki, AnkiDroid, and AnkiMobile sync natively while OneDict connects via browser SSO and reads/writes the same account collection over REST.
 
 ## Quick start
 
-Requires Rust, a C compiler, Git, `pkg-config`, and `protoc` (set `PROTOC_BINARY` if not on `PATH`).
+Requires Rust, Node.js (for building `web/`), a C compiler, Git, `pkg-config`, and `protoc` (set `PROTOC_BINARY` if not on `PATH`).
 
 ```sh
-cargo build --locked
+cd web && npm install && npm run build && cd ..
 mkdir -p data
 cp examples/config.json data/config.json
-cp examples/users.json data/users.json
-# Replace OIDC settings, subjects, and random 64-hex sync keys (`openssl rand -hex 32`)
-chmod 600 data/config.json data/users.json
-cargo run --locked -- --data-dir ./data
+chmod 600 data/config.json
+# Fill in your OIDC issuer, client_id, client_secret, and public_url
+cargo run -- --data-dir ./data
 ```
 
 Options:
 
-- `--data-dir <DIR>` (default `data`, env `ANKI_BRIDGE_DATA_DIR`)
-- `--config <FILE>` (default `<data-dir>/config.json`; defaults to `{"listen":"127.0.0.1:8766"}` if omitted)
+- `--data-dir <DIR>` (default `data`, env `ONEDICT_SERVER_DATA_DIR`)
+- `--config <FILE>` (default `<data-dir>/config.json`)
 
 Ctrl-C or `SIGTERM` drains in-flight requests and closes collections cleanly.
 
-## Accounts and Pocket ID login
+## Authentication & storage
 
-Accounts are provisioned statically in `<data-dir>/users.json` and loaded at startup (edit and restart to add/remove accounts or rotate keys):
+All accounts are authenticated via any standard OpenID Connect provider (with PKCE and callback `https://<your-host>/v1/auth/oidc/callback`) and bound automatically by `email` on first sign-in. No local passwords or `users.json` exist.
 
-```json
-{
-  "alice": {
-    "sync_key": "64_RANDOM_HEX_CHARACTERS",
-    "oidc": {
-      "issuer": "https://id.example.com",
-      "subject": "POCKET_ID_USER_ID"
-    }
-  }
-}
-```
-
-- **Token-only mode**: omit `oidc` from `config.json` and `users.json`. Use `Authorization: Bearer <sync_key>` for REST, and enter `username` + `<sync_key>` (in the password field) in native Anki clients.
-- **Pocket ID mode**: create a confidential OIDC client with PKCE and callback `https://<your-host>/v1/auth/oidc/callback`, configure `oidc` in `config.json` (HTTPS required except on loopback), and open `/v1/auth/oidc` in a browser. The callback returns `{"username","token","token_type":"Bearer"}` in a non-cacheable JSON response.
+- **Web UI**: sign in via SSO to manage decks, view/rotate your native Anki `sync_key`, and manage API keys / connected OneDict devices.
+- **Native Anki clients**: enter your server URL, email, and `sync_key` (password) under Self-hosted Sync Server.
+- **OneDict**: enter the server URL and click Connect to authorize in the browser and receive a dedicated API key automatically.
 
 Storage layout:
 
 ```text
 data/
   config.json
-  users.json
+  onedict.db
   collections/
-    <user>/
+    <storage_id>/
       collection.anki2
       media.db
       media/
 ```
 
-## REST API
-
-See [docs/api.md](docs/api.md) for the full REST endpoint reference, request/response schemas, and error codes.
-
-## Workspace layout
-
-| Crate                       | Responsibility                                                                    |
-| --------------------------- | --------------------------------------------------------------------------------- |
-| `crates/anki-bridge-core`   | Typed Anki collection operations and shared API errors                            |
-| `crates/anki-bridge-server` | Static accounts, collection locking, native sync protocol, and server media store |
-| `crates/anki-bridge-api`    | Axum REST routes, Bearer auth, and Pocket ID OIDC login                           |
-| `crates/anki-bridge`        | Executable: CLI, JSON configuration, startup, and graceful shutdown               |
-
-## Development
+## Local development & tests
 
 ```sh
-cargo fmt --all -- --check
-cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
-cargo test --locked --workspace
-```
+# Preview embedded UI with built-in Dev SSO on http://127.0.0.1:8766
+cd web && npm install && npm run build && cd ..
+cargo run --example dev_preview
 
-When upgrading the Anki SDK tag in `Cargo.toml`, run `cargo update --workspace` and update the source hash in `nix/package.nix`.
+# Live UI development with Vite HMR (in two terminals)
+PUBLIC_URL=http://localhost:5173 cargo run --example dev_preview
+cd web && npm run dev
+
+# Run all workspace & E2E tests
+cargo test --workspace
+```
 
 ## NixOS module
 
+Defaults to listening on Linux abstract Unix socket `@onedict-server` (zero ports, zero socket files; reverse proxy in Caddy via `reverse_proxy unix/@onedict-server`).
+
 ```nix
 {
-  imports = [ inputs.anki-bridge.nixosModules.default ];
-  services.anki-bridge = {
+  imports = [ inputs.onedict-server.nixosModules.default ];
+  services.onedict-server = {
     enable = true;
-    settings.listen = "127.0.0.1:8766";
+    settings.oidc = {
+      issuer = "https://id.example.com";
+      public_url = "https://anki.example.com";
+      client_id_file = config.sops.secrets."onedict-server/oidc_client_id".path;
+      client_secret_file = config.sops.secrets."onedict-server/oidc_client_secret".path;
+    };
   };
 }
 ```
-
-Provision `/var/lib/anki-bridge/users.json` readable by the service before starting.

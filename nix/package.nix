@@ -1,6 +1,8 @@
 {
   lib,
   rustPlatform,
+  buildNpmPackage,
+  importNpmLock,
   protobuf,
   pkg-config,
   zstd,
@@ -15,9 +17,31 @@ let
     hash = "sha256-N55F8dDDRrCmA8GYP2QtfNs6QQrKhY7D2+yJO+4pqss=";
     fetchSubmodules = true;
   };
+  web = buildNpmPackage {
+    pname = "onedict-server-web";
+    version = manifest.workspace.package.version;
+    src = lib.fileset.toSource {
+      root = ../web;
+      fileset = lib.fileset.unions [
+        ../web/index.html
+        ../web/package.json
+        ../web/package-lock.json
+        ../web/tsconfig.json
+        ../web/vite.config.ts
+        ../web/src
+      ];
+    };
+    npmDeps = importNpmLock { npmRoot = ../web; };
+    npmConfigHook = importNpmLock.npmConfigHook;
+    installPhase = ''
+      runHook preInstall
+      cp -r dist "$out"
+      runHook postInstall
+    '';
+  };
 in
 rustPlatform.buildRustPackage {
-  pname = "anki-bridge";
+  pname = "onedict-server";
   version = manifest.workspace.package.version;
   src = lib.fileset.toSource {
     root = ../.;
@@ -41,6 +65,8 @@ rustPlatform.buildRustPackage {
     ln -s ${upstream}/ftl "$NIX_BUILD_TOP/ftl"
     ln -s ${upstream}/proto "$NIX_BUILD_TOP/proto"
     cp ${upstream}/.version "$NIX_BUILD_TOP/cargo-vendor-dir/.version"
+    mkdir -p web
+    ln -s ${web} web/dist
   '';
 
   nativeBuildInputs = [
@@ -56,7 +82,7 @@ rustPlatform.buildRustPackage {
   meta = {
     description = "Anki sync service with a REST API and OpenID Connect authentication";
     license = lib.licenses.agpl3Plus;
-    mainProgram = "anki-bridge";
+    mainProgram = "onedict-server";
     platforms = lib.platforms.linux;
   };
 }
