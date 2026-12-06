@@ -6,7 +6,6 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use anki::sync::error::{HttpResult, OrHttpErr};
 use axum::http::StatusCode;
-use rand::RngCore;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -712,7 +711,7 @@ fn now_unix() -> i64 {
 
 fn random_hex(bytes: usize) -> String {
     let mut buf = vec![0u8; bytes];
-    rand::thread_rng().fill_bytes(&mut buf);
+    rand::fill(buf.as_mut_slice());
     hex::encode(buf)
 }
 
