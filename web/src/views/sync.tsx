@@ -86,10 +86,10 @@ export function SyncTab({
             <button
               type="button"
               onClick={() => setShowSyncKey((v) => !v)}
-              class={`${outlineBtnClass} w-9 px-0`}
+              class={`${outlineBtnClass} size-9 px-0!`}
               aria-label={showSyncKey ? "Hide sync key" : "Show sync key"}
             >
-              {showSyncKey ? <EyeOff class="size-4" /> : <Eye class="size-4" />}
+              {showSyncKey ? <EyeOff class="size-4 shrink-0" /> : <Eye class="size-4 shrink-0" />}
             </button>
             <CopyButton value={user.sync_key} />
           </div>
