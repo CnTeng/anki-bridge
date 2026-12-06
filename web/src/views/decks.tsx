@@ -1,7 +1,7 @@
-import { Plus, RefreshCw } from "lucide-preact";
+import { Plus } from "lucide-preact";
 import { useState } from "preact/hooks";
 import { type DeckOverview, api } from "../api";
-import { inputClass, outlineBtnClass, primaryBtnClass } from "./ui";
+import { inputClass, primaryBtnClass } from "./ui";
 
 export function DecksTab({
   overview,
@@ -36,20 +36,9 @@ export function DecksTab({
 
   return (
     <section class="space-y-5">
-      <div class="flex items-start justify-between gap-4">
-        <div class="space-y-1">
-          <h1 class="text-foreground text-xl font-semibold">Decks</h1>
-          <p class="text-muted-foreground text-sm">Manage decks in your Anki collection.</p>
-        </div>
-        <button
-          type="button"
-          disabled={loading}
-          onClick={() => void onReload()}
-          class={outlineBtnClass}
-        >
-          <RefreshCw class={`size-3.5 ${loading ? "animate-spin" : ""}`} />
-          <span>Refresh</span>
-        </button>
+      <div class="space-y-1">
+        <h1 class="text-foreground text-xl font-semibold">Decks</h1>
+        <p class="text-muted-foreground text-sm">Manage decks in your Anki collection.</p>
       </div>
 
       <div class="grid grid-cols-3 gap-3">

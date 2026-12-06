@@ -54,6 +54,13 @@ function DashboardView({
 
   useEffect(() => {
     void Promise.all([loadDecks(), loadTokens()]);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") {
+        void Promise.all([loadDecks(), loadTokens()]);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
   }, []);
 
   const navItems: { id: TabId; label: string; icon: typeof Layers; badge?: number }[] = [
