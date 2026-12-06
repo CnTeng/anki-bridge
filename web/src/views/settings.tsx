@@ -1,7 +1,7 @@
 import { Check, Eye, EyeOff, Save } from "lucide-preact";
 import { useEffect, useState } from "preact/hooks";
 import { type DeckOverview, type SyncedSettings, api } from "../api";
-import { formatTime, inputClass, outlineBtnClass, primaryBtnClass } from "./ui";
+import { formatTime, inputClass, outlineBtnClass, primaryBtnClass, StyledSelect } from "./ui";
 
 const DEFAULT_SETTINGS = {
   baseUrl: "https://api.openai.com/v1",
@@ -176,7 +176,7 @@ export function SettingsTab({
                     class={`${outlineBtnClass} h-10 w-10 px-0`}
                     aria-label={showApiKey ? "Hide API key" : "Show API key"}
                   >
-                    {showApiKey ? <EyeOff class="size-3.5" /> : <Eye class="size-3.5" />}
+                    {showApiKey ? <EyeOff class="size-4" /> : <Eye class="size-4" />}
                   </button>
                 </div>
               </label>
@@ -185,11 +185,7 @@ export function SettingsTab({
                 <span class="text-muted-foreground block text-xs font-medium">
                   Response Language
                 </span>
-                <select
-                  value={responseLanguage}
-                  onChange={(e) => setResponseLanguage(e.currentTarget.value)}
-                  class={inputClass}
-                >
+                <StyledSelect value={responseLanguage} onChange={setResponseLanguage}>
                   {responseLanguage &&
                     !RESPONSE_LANGUAGES.some((item) => item.value === responseLanguage) && (
                       <option value={responseLanguage}>{responseLanguage}</option>
@@ -199,7 +195,7 @@ export function SettingsTab({
                       {item.label}
                     </option>
                   ))}
-                </select>
+                </StyledSelect>
               </label>
             </div>
           </div>
@@ -211,17 +207,13 @@ export function SettingsTab({
             <div class="p-4">
               <label class="space-y-1.5">
                 <span class="text-muted-foreground block text-xs font-medium">Default Deck</span>
-                <select
-                  value={deck}
-                  onChange={(e) => setDeck(e.currentTarget.value)}
-                  class={inputClass}
-                >
+                <StyledSelect value={deck} onChange={setDeck}>
                   {deckNames.map((name) => (
                     <option key={name} value={name}>
                       {name}
                     </option>
                   ))}
-                </select>
+                </StyledSelect>
               </label>
             </div>
           </div>

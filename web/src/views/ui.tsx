@@ -1,4 +1,5 @@
-import { Check, Copy, TriangleAlert } from "lucide-preact";
+import { Check, ChevronDown, Copy, TriangleAlert } from "lucide-preact";
+import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
 
 export const inputClass =
@@ -11,7 +12,7 @@ export const outlineBtnClass =
   "focus-visible:ring-ring border-border/80 bg-foreground/4 text-foreground hover:bg-foreground/10 inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border px-3.5 text-xs font-medium transition-[background-color,border-color,transform] outline-none focus-visible:ring-2 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-45 disabled:active:scale-100";
 
 export const destructiveBtnClass =
-  "focus-visible:ring-ring border-destructive/30 bg-destructive/8 text-destructive hover:bg-destructive/16 inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-[background-color,border-color,transform] outline-none focus-visible:ring-2 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-45";
+  "focus-visible:ring-ring border-destructive/25 bg-destructive/8 text-destructive hover:bg-destructive/15 inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-[background-color,border-color,transform] outline-none focus-visible:ring-2 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-45";
 
 export function formatTime(unix: number | null): string {
   if (!unix) return "Never";
@@ -39,12 +40,35 @@ export function ErrorBanner({ message, compact }: { message: string; compact?: b
   return (
     <div
       role="alert"
-      class={`border-destructive/35 bg-destructive/12 text-destructive flex items-start gap-2 rounded-2xl border px-3.5 py-2.5 ${
+      class={`border-destructive/30 bg-destructive/10 text-destructive flex items-start gap-2 rounded-2xl border px-3.5 py-2.5 ${
         compact ? "mb-4 text-xs" : "mb-5 text-sm"
       }`}
     >
       <TriangleAlert class="mt-0.5 size-4 shrink-0" />
       <span>{message}</span>
+    </div>
+  );
+}
+
+export function StyledSelect({
+  value,
+  onChange,
+  children,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  children: ComponentChildren;
+}) {
+  return (
+    <div class="relative">
+      <select
+        value={value}
+        onChange={(e) => onChange(e.currentTarget.value)}
+        class={`${inputClass} cursor-pointer appearance-none pr-9`}
+      >
+        {children}
+      </select>
+      <ChevronDown class="text-muted-foreground pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2" />
     </div>
   );
 }

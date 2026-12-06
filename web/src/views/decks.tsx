@@ -1,4 +1,4 @@
-import { Plus, Trash2 } from "lucide-preact";
+import { CreditCard, FileText, Layers, Plus, Trash2 } from "lucide-preact";
 import { useState } from "preact/hooks";
 import { type DeckOverview, type DeckSummary, api } from "../api";
 import { destructiveBtnClass, inputClass, primaryBtnClass } from "./ui";
@@ -57,24 +57,24 @@ export function DecksTab({
       </div>
 
       <div class="grid grid-cols-3 gap-3">
-        <div class="bg-surface-low border-border/70 rounded-2xl border p-4">
-          <div class="text-muted-foreground text-xs">Decks</div>
-          <div class="text-foreground mt-1 text-2xl font-semibold">
-            {overview ? overview.decks.length : "—"}
+        {[
+          { label: "Decks", value: overview?.decks.length, icon: Layers },
+          { label: "Notes", value: overview?.total_notes, icon: FileText },
+          { label: "Cards", value: overview?.total_cards, icon: CreditCard },
+        ].map(({ label, value, icon: Icon }) => (
+          <div
+            key={label}
+            class="bg-surface-low border-border/70 flex flex-col gap-2 rounded-2xl border p-4"
+          >
+            <div class="text-muted-foreground flex items-center justify-between text-xs font-medium">
+              <span>{label}</span>
+              <Icon class="size-3.5 opacity-70" />
+            </div>
+            <div class="text-foreground text-2xl font-semibold tracking-tight tabular-nums">
+              {value ?? "—"}
+            </div>
           </div>
-        </div>
-        <div class="bg-surface-low border-border/70 rounded-2xl border p-4">
-          <div class="text-muted-foreground text-xs">Notes</div>
-          <div class="text-foreground mt-1 text-2xl font-semibold">
-            {overview ? overview.total_notes : "—"}
-          </div>
-        </div>
-        <div class="bg-surface-low border-border/70 rounded-2xl border p-4">
-          <div class="text-muted-foreground text-xs">Cards</div>
-          <div class="text-foreground mt-1 text-2xl font-semibold">
-            {overview ? overview.total_cards : "—"}
-          </div>
-        </div>
+        ))}
       </div>
 
       <form onSubmit={(e) => void onCreateDeck(e)} class="flex gap-2">
@@ -104,7 +104,7 @@ export function DecksTab({
             >
               <span class="text-foreground truncate text-sm font-medium">{deck.name}</span>
               <div class="flex shrink-0 items-center gap-2">
-                <span class="bg-secondary text-muted-foreground rounded-full px-2.5 py-0.5 text-xs">
+                <span class="bg-secondary text-muted-foreground ring-border/60 rounded-full px-2.5 py-0.5 text-xs tabular-nums ring-1 ring-inset">
                   {deck.card_count} cards
                 </span>
                 {deck.id !== 1 && (
